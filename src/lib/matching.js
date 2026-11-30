@@ -69,10 +69,13 @@ export async function fetchRoadDistanceKm(from, to, retries = 2, waypoints = [])
   return null;
 }
 
-// Vehicle size does not restrict alerts. Every approved online driver with a
-// registered vehicle may see the request and decide whether to quote.
-export function vehicleFits(driver, _request) {
-  return Boolean(driver?.vehicle_type);
+// Drivers receive all job alerts by default. If a driver opts into size
+// filtering, keep the dashboard/legacy client path aligned with server matching.
+export function vehicleFits(driver, request) {
+  if (!driver?.filter_jobs_by_vehicle_size) return true;
+  const heavyVehicle = ["15 Ton Truck", "20 Ton Truck", "30 Ton Truck", "40 Ton Truck", "Articulated Truck"].includes(driver?.vehicle_type);
+  const heavyRequest = ["11–20 tonnes", "20 tonnes and above"].includes(request?.vehicle_category);
+  return !request?.vehicle_category || heavyVehicle === heavyRequest;
 }
 
 // Score a driver for a request (higher = better match).
