@@ -41,6 +41,7 @@ import AdminReports from '@/pages/AdminReports';
 import AdminAnalytics from '@/pages/AdminAnalytics';
 import AdminFinance from '@/pages/AdminFinance';
 import AdminContent from '@/pages/AdminContent';
+import AdminJobSettings from '@/pages/AdminJobSettings';
 import NotificationSettings from '@/components/NotificationSettings';
 import Notifications from '@/pages/Notifications';
 import Profile from '@/pages/Profile';
@@ -224,6 +225,7 @@ const AuthenticatedApp = () => {
           <Route path="/admin/reports" element={<AdminReports />} />
           <Route path="/admin/finance" element={<AdminFinance />} />
           <Route path="/admin/content" element={<AdminContent />} />
+          <Route path="/admin/job-settings" element={<AdminJobSettings />} />
           <Route path="/admin/calls" element={<AdminGroupCalls />} />
           <Route path="/admin/messages" element={<Messages />} />
         </Route>
