@@ -35,10 +35,24 @@ export default function DriverDashboard() {
   const [profileLoading, setProfileLoading] = useState(true);
   const [allOpenRequests, setOpenRequests] = useState(null);
   const unexpired = useUnexpiredRequests(allOpenRequests);
-  const filterJobsByVehicleSize = Boolean(profile?.filter_jobs_by_vehicle_size);
+  const [filterJobsByVehicleSize, setFilterJobsByVehicleSize] = useState(false);
   const heavyVehicle = ["15 Ton Truck","20 Ton Truck","30 Ton Truck","40 Ton Truck","Articulated Truck"].includes(profile?.vehicle_type);
   const openRequests = unexpired?.filter(job => !filterJobsByVehicleSize || !job.vehicle_category ||
     (heavyVehicle === ["11–20 tonnes","20 tonnes and above"].includes(job.vehicle_category))) ?? null;
+
+  useEffect(() => {
+    let active = true;
+    supabase.from("marketplace_settings").select("filter_jobs_by_vehicle_size").eq("id", "global").single()
+      .then(({ data, error }) => {
+        if (active && !error) setFilterJobsByVehicleSize(Boolean(data?.filter_jobs_by_vehicle_size));
+        if (error) console.error("Failed to load admin job-filter setting:", error);
+      });
+    const channel = supabase.channel("driver-global-job-filter-setting")
+      .on("postgres_changes", { event: "*", schema: "public", table: "marketplace_settings" }, (payload) => {
+        if (payload.new?.id === "global") setFilterJobsByVehicleSize(Boolean(payload.new.filter_jobs_by_vehicle_size));
+      }).subscribe();
+    return () => { active = false; supabase.removeChannel(channel); };
+  }, []);
   const [myJobs, setMyJobs] = useState(null);
   const [driverPos, setDriverPos] = useState(null);
   const [locationPermission, setLocationPermission] = useState("checking");
@@ -196,33 +210,7 @@ export default function DriverDashboard() {
   }, [user?.id]);
 
   const [toggling, setToggling] = useState(false);
-  const [savingJobFilter, setSavingJobFilter] = useState(false);
   const verified = profile?.verification_status === "approved";
-
-  const updateJobSizeFilter = async (enabled) => {
-    if (savingJobFilter || !profile?.id) return;
-    setSavingJobFilter(true);
-    try {
-      const { data: updated, error } = await supabase
-        .from("driver_profiles")
-        .update({ filter_jobs_by_vehicle_size: enabled })
-        .eq("id", profile.id)
-        .select()
-        .single();
-      if (error) throw error;
-      setProfile((current) => ({ ...current, ...updated }));
-      toast({
-        title: enabled ? "Truck-size filtering enabled" : "Truck-size filtering disabled",
-        description: enabled
-          ? "You'll only see job alerts in your vehicle's size category."
-          : "You'll receive job alerts for all vehicle categories. Check the load details before bidding.",
-      });
-    } catch (error) {
-      toast({ title: "Could not save job filter", description: error.message, variant: "destructive" });
-    } finally {
-      setSavingJobFilter(false);
-    }
-  };
 
   const updateAvailability = async (status) => {
     if (status === "online") {
@@ -441,37 +429,8 @@ export default function DriverDashboard() {
         <AvailabilityToggle value={profile.availability_status} onChange={updateAvailability} disabled={toggling} />
       </div>
 
-      <div className="bg-card rounded-2xl border border-border p-4">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold">Filter jobs by truck size</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {filterJobsByVehicleSize
-                ? "On — job alerts and the open-jobs list are limited to your vehicle category."
-                : "Off — receive alerts and see jobs from every vehicle category."}
-            </p>
-            <p className="mt-2 text-[11px] text-muted-foreground">
-              Turning this off does not override vehicle-capacity checks when submitting a bid.
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={filterJobsByVehicleSize}
-            disabled={savingJobFilter}
-            onClick={() => void updateJobSizeFilter(!filterJobsByVehicleSize)}
-            className={cn(
-              "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors disabled:opacity-50",
-              filterJobsByVehicleSize ? "bg-primary" : "bg-muted-foreground/30"
-            )}
-            aria-label="Filter jobs by truck size"
-          >
-            <span className={cn(
-              "inline-block h-5 w-5 rounded-full bg-white shadow transition-transform",
-              filterJobsByVehicleSize ? "translate-x-6" : "translate-x-1"
-            )} />
-          </button>
-        </div>
+      <div className="rounded-xl border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
+        {filterJobsByVehicleSize ? "Job alerts are filtered by truck-size category by the administrator." : "Truck-size filtering is disabled by the administrator. You can see and receive alerts for all vehicle categories."}
       </div>
 
       <NotificationSettings description="Get notified the moment a matching job comes in, even with the app in the background." />
