@@ -34,13 +34,32 @@ function PWAInstallSection() {
   }, []);
 
   const install = async () => {
-    if (deferredPrompt) {
-      await deferredPrompt.prompt();
-      await deferredPrompt.userChoice;
-      setDeferredPrompt(null);
-    } else {
+    // iOS Safari does not expose a programmatic Add to Home Screen prompt.
+    // Open the exact Safari steps immediately instead of showing a dead button.
+    if (isIOS) {
       setShowInstructions(true);
+      return;
     }
+
+    // Chromium browsers expose the native install prompt. Invoke it directly
+    // from this click so the browser can display its installation dialog.
+    if (deferredPrompt) {
+      try {
+        await deferredPrompt.prompt();
+        const choice = await deferredPrompt.userChoice;
+        if (choice?.outcome === "accepted") {
+          setDeferredPrompt(null);
+          return;
+        }
+        setDeferredPrompt(null);
+      } catch (error) {
+        console.error("MoveZW installation prompt failed:", error);
+        setDeferredPrompt(null);
+      }
+    }
+
+    // Fallback for browsers that do not provide beforeinstallprompt.
+    setShowInstructions(true);
   };
 
   if (isInstalled) return null;
@@ -56,7 +75,7 @@ function PWAInstallSection() {
                 <p className="mt-1 max-w-2xl text-sm sm:text-base text-muted-foreground">Add MoveZW to your Home Screen for quick access, just like an app.</p>
               </div>
             </div>
-            <Button size="lg" className="h-12 shrink-0 px-6" onClick={install}><Download className="mr-2 h-4 w-4" />Install MoveZW App</Button>
+            <Button size="lg" className="h-12 shrink-0 px-6" onClick={install}><Download className="mr-2 h-4 w-4" />{isIOS ? "Add MoveZW to iPhone" : deferredPrompt ? "Install MoveZW Now" : "Install MoveZW App"}</Button>
           </div>
         </div>
       </section>
@@ -64,7 +83,7 @@ function PWAInstallSection() {
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" onClick={(e) => { if (e.target === e.currentTarget) setShowInstructions(false); }}>
           <div role="dialog" aria-modal="true" aria-labelledby="pwa-install-title" className="w-full max-w-md rounded-2xl bg-background p-6 shadow-xl">
             <div className="flex items-start justify-between gap-4">
-              <div><h3 id="pwa-install-title" className="text-xl font-bold">Install MoveZW</h3><p className="mt-1 text-sm text-muted-foreground">{isIOS ? "Follow these steps in Safari to add MoveZW to your iPhone." : "Use your browser menu to add MoveZW to your phone's Home Screen."}</p></div>
+              <div><h3 id="pwa-install-title" className="text-xl font-bold">Install MoveZW</h3><p className="mt-1 text-sm text-muted-foreground">{isIOS ? "Safari will guide you through adding MoveZW to your iPhone. Apple requires you to confirm this step manually." : "Use your browser menu to add MoveZW to your phone's Home Screen."}</p></div>
               <button type="button" onClick={() => setShowInstructions(false)} aria-label="Close installation instructions" className="rounded-full p-2 hover:bg-muted"><X className="h-5 w-5" /></button>
             </div>
             {isIOS ? (
