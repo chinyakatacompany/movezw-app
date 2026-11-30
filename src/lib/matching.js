@@ -71,8 +71,8 @@ export async function fetchRoadDistanceKm(from, to, retries = 2, waypoints = [])
 
 // Drivers receive all job alerts by default. If a driver opts into size
 // filtering, keep the dashboard/legacy client path aligned with server matching.
-export function vehicleFits(driver, request) {
-  if (!driver?.filter_jobs_by_vehicle_size) return true;
+export function vehicleFits(driver, request, filterEnabled = false) {
+  if (!filterEnabled) return true;
   const heavyVehicle = ["15 Ton Truck", "20 Ton Truck", "30 Ton Truck", "40 Ton Truck", "Articulated Truck"].includes(driver?.vehicle_type);
   const heavyRequest = ["11–20 tonnes", "20 tonnes and above"].includes(request?.vehicle_category);
   return !request?.vehicle_category || heavyVehicle === heavyRequest;
@@ -113,11 +113,11 @@ export function scoreDriver(driver, request) {
 }
 
 // Return ranked list of qualified, available drivers for a request.
-export function findMatchingDrivers(request, drivers) {
+export function findMatchingDrivers(request, drivers, filterEnabled = false) {
   return drivers
     .filter((d) => d.verification_status === "approved")
     .filter((d) => (d.availability_status || "offline") === "online")
-    .filter((d) => vehicleFits(d, request))
+    .filter((d) => vehicleFits(d, request, filterEnabled))
     .map((d) => scoreDriver(d, request))
     .sort((a, b) => b.score - a.score)
     .map((r) => r.driver);
@@ -140,7 +140,9 @@ export async function notifyMatchingDriversForRequest(request) {
     drivers.push(...(data || []));
     if (!data || data.length < 500) break;
   }
-  const matched = findMatchingDrivers(request, drivers);
+  const { data: marketplaceSettings } = await supabase.from("marketplace_settings")
+    .select("filter_jobs_by_vehicle_size").eq("id", "global").single();
+  const matched = findMatchingDrivers(request, drivers, Boolean(marketplaceSettings?.filter_jobs_by_vehicle_size));
   const budgetLabel = request.budget ? `$${request.budget}` : "flexible budget";
   for (let start = 0; start < matched.length; start += 100) {
     await Promise.all(
