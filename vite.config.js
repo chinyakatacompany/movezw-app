@@ -46,6 +46,7 @@ export default defineConfig({
         'icon-maskable-512.png',
       ],
       manifest: {
+        id: '/',
         name: 'MoveZW',
         short_name: 'MoveZW',
         description: 'Book verified drivers to move your cargo anywhere in Zimbabwe.',
