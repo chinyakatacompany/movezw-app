@@ -2,6 +2,15 @@ import { supabase } from "@/api/supabaseClient";
 import { isRequestExpired } from "./requestExpiry";
 import { createNotification, formatMoney } from "@/lib/movezw";
 
+// Marketplace pricing rules: $2/km is the customer-facing recommendation;
+// $1.50/km is the absolute floor for every driver bid and counteroffer.
+export const RECOMMENDED_RATE_PER_KM = 2;
+export const MIN_BID_RATE_PER_KM = 1.5;
+export const minimumBidPriceForDistance = (roadDistanceKm) =>
+  roadDistanceKm == null || !Number.isFinite(Number(roadDistanceKm)) || Number(roadDistanceKm) <= 0
+    ? null
+    : Math.ceil(Number(roadDistanceKm) * MIN_BID_RATE_PER_KM * 100) / 100;
+
 export const AVAILABILITY = {
   online: "online",
   busy: "busy",

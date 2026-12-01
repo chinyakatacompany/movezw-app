@@ -4,7 +4,7 @@ import { formatMoney } from '@/lib/movezw';
 import { bidTonnage } from '@/lib/bidPresentation';
 import JobContactActions from '@/components/JobContactActions';
 
-export default function DriverBidCard({ offer, request, onView = null, onAccept, onDecline, onCounter = null, canAccept = true, canCounter = true, initialExpanded = false, busy = false }) {
+export default function DriverBidCard({ offer, request, onView = null, onAccept, onDecline, onCounter = null, canAccept = true, canCounter = true, minimumPrice = 0, initialExpanded = false, busy = false }) {
   const [expanded, setExpanded] = useState(initialExpanded);
   const [counterPrice, setCounterPrice] = useState(String(offer.price ?? ''));
   useEffect(() => { setCounterPrice(String(offer.price ?? '')); }, [offer.price]);
@@ -31,8 +31,8 @@ export default function DriverBidCard({ offer, request, onView = null, onAccept,
       <button disabled={busy} onClick={onDecline} className="min-h-11 rounded-xl bg-slate-100 text-xs font-bold text-slate-700 hover:bg-slate-200 disabled:opacity-50">Decline</button>
     </div>
     {onCounter && canCounter && <div className="flex items-center gap-2 px-4 pb-4">
-      <input aria-label="Your counteroffer price in USD" type="number" min="0.01" step="0.01" value={counterPrice} onChange={e => setCounterPrice(e.target.value)} className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold" placeholder="Your counter price ($)" />
-      <button disabled={busy || !counterPrice || Number(counterPrice) <= 0 || Number(counterPrice) === Number(offer.price)} onClick={() => onCounter(Number(counterPrice))} className="min-h-11 rounded-xl bg-blue-600 px-4 text-xs font-bold text-white disabled:opacity-50">Counter</button>
+      <input aria-label="Your counteroffer price in USD" type="number" min={minimumPrice || 0.01} step="0.01" value={counterPrice} onChange={e => setCounterPrice(e.target.value)} className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold" placeholder="Your counter price ($)" />
+      <button disabled={busy || !counterPrice || Number(counterPrice) < (minimumPrice || 0.01) || Number(counterPrice) === Number(offer.price)} onClick={() => onCounter(Number(counterPrice))} className="min-h-11 rounded-xl bg-blue-600 px-4 text-xs font-bold text-white disabled:opacity-50">Counter</button>
     </div>}
     {onCounter && !canCounter && <p className="px-4 pb-4 text-xs font-medium text-amber-700">Your counteroffer has been sent. Waiting for the driver to respond.</p>}
     {expanded && <div className="space-y-3 border-t border-emerald-100 bg-white/70 px-4 py-3"><p className="text-xs text-slate-600">{request?.pickup_location} → {request?.destination}</p>{offer.note && <p className="break-words text-sm">{offer.note}</p>}<JobContactActions request={request} recipientId={offer.driver_id} /></div>}

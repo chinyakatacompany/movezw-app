@@ -13,7 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ArrowLeft, MapPin, Navigation, Loader2, Check, DollarSign, Package, MessageCircle, Phone, Clock, Users, Weight, Map as MapIcon, Truck } from "lucide-react";
 import { StatusBadge, nextJobStep, STATUS_FLOW, STATUS_LABELS, formatMoney, timeAgo, formatDateTime, createNotification, notifyJobStatusChange, EmptyState, getPaymentTerms } from "@/lib/movezw";
 import { getOrCreateConversation } from "@/lib/messaging";
-import { notifyCustomersAlongRoute, distanceKm, fetchRoadDistanceKm } from "@/lib/matching";
+import { notifyCustomersAlongRoute, distanceKm, fetchRoadDistanceKm, MIN_BID_RATE_PER_KM, minimumBidPriceForDistance } from "@/lib/matching";
 import { processJobCompletion, ensureWallet, getCommissionConfig, acceptOffer as acceptOfferRpc } from "@/lib/payments";
 import { cn } from "@/lib/utils";
 import { toast } from "@/components/ui/use-toast";
@@ -71,6 +71,7 @@ export default function DriverJobDetail() {
   const [roadDistanceKm, setRoadDistanceKm] = useState(null);
   const [roadDistanceStatus, setRoadDistanceStatus] = useState("idle");
   const [roadDistanceRetryTick, setRoadDistanceRetryTick] = useState(0);
+  const minimumBidPrice = minimumBidPriceForDistance(roadDistanceKm);
   const [resolved, setResolved] = useState({ pickup: null, destination: null });
   const [showRouteMap, setShowRouteMap] = useState(false);
   const [showReturnPrompt, setShowReturnPrompt] = useState(false);
@@ -281,6 +282,14 @@ export default function DriverJobDetail() {
       toast({ title: "Enter a valid price", variant: "destructive" });
       return;
     }
+    if (minimumBidPrice == null) {
+      toast({ title: "Route distance unavailable", description: "We must calculate the actual road distance before a bid can be checked against the $1.50/km minimum. Confirm the route locations and retry.", variant: "destructive" });
+      return;
+    }
+    if (Number(price) + 0.000001 < minimumBidPrice) {
+      toast({ title: "Bid is below the minimum", description: `Your bid must be at least ${formatMoney(minimumBidPrice)} (${MIN_BID_RATE_PER_KM.toFixed(2)}/km) for this road route.`, variant: "destructive" });
+      return;
+    }
     if (profile?.availability_status === "offline") {
       toast({ title: "You're offline", description: "Go online from your dashboard to submit quotes.", variant: "destructive" });
       return;
@@ -344,6 +353,10 @@ export default function DriverJobDetail() {
   const updateQuote = async () => {
     if (!price || Number(price) <= 0) {
       toast({ title: "Enter a valid price", variant: "destructive" });
+      return;
+    }
+    if (minimumBidPrice == null || Number(price) + 0.000001 < minimumBidPrice) {
+      toast({ title: "Bid is below the minimum", description: minimumBidPrice == null ? "The actual road distance is unavailable. Confirm the route locations and retry." : `Your counteroffer must be at least ${formatMoney(minimumBidPrice)} (${MIN_BID_RATE_PER_KM.toFixed(2)}/km).`, variant: "destructive" });
       return;
     }
     if (profile?.availability_status === "offline") {
@@ -980,8 +993,9 @@ export default function DriverJobDetail() {
             <Label htmlFor="price">Your price (USD)</Label>
             <div className="relative">
               <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input id="price" type="number" min="0" placeholder={request.budget || "e.g. 50"} value={price} onChange={(e) => setPrice(e.target.value)} className="pl-10" />
+              <Input id="price" type="number" min={minimumBidPrice ?? 0} step="0.01" placeholder={minimumBidPrice != null ? `Min. ${minimumBidPrice.toFixed(2)}` : request.budget || "e.g. 50"} value={price} onChange={(e) => setPrice(e.target.value)} className="pl-10" />
             </div>
+            {minimumBidPrice != null && <p className="text-xs text-muted-foreground">Minimum bid: {formatMoney(minimumBidPrice)} (${MIN_BID_RATE_PER_KM.toFixed(2)}/km over {roadDistanceKm.toFixed(1)} km of road distance).</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="eta">ETA to pickup (minutes)</Label>
@@ -1033,7 +1047,7 @@ export default function DriverJobDetail() {
             <Label htmlFor="revise-price">Your price (USD)</Label>
             <div className="relative">
               <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input id="revise-price" type="number" min="0" value={price} onChange={(e) => setPrice(e.target.value)} className="pl-10" />
+              <Input id="revise-price" type="number" min={minimumBidPrice ?? 0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} className="pl-10" />
             </div>
           </div>
           <div className="space-y-2">

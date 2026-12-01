@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge, STATUS_FLOW, STATUS_LABELS, formatMoney, timeAgo, formatDate, createNotification, EmptyState, getPaymentTerms } from "@/lib/movezw";
 import { getOrCreateConversation } from "@/lib/messaging";
 import { acceptOffer as acceptOfferRpc, cancelTransportRequest } from "@/lib/payments";
+import { fetchRoadDistanceKm, MIN_BID_RATE_PER_KM, minimumBidPriceForDistance } from "@/lib/matching";
 import { toast } from "@/components/ui/use-toast";
 import { cn } from "@/lib/utils";
 const RouteMap = React.lazy(() => import("@/components/RouteMap"));
@@ -39,6 +40,7 @@ export default function RequestDetail() {
   const [alreadyRated, setAlreadyRated] = useState(false);
   const [viewerCount, setViewerCount] = useState(0);
   const [showAcceptedDetails, setShowAcceptedDetails] = useState(() => new URLSearchParams(window.location.search).get("details") === "1");
+  const [requestRoadKm, setRequestRoadKm] = useState(null);
 
   const load = async () => {
     const { data: req } = await supabase.from("transport_requests").select("*").eq("id", id).single();
@@ -50,6 +52,21 @@ export default function RequestDetail() {
   };
 
   useEffect(() => { load(); }, [id]);
+
+  useEffect(() => {
+    if (!request?.id) { setRequestRoadKm(null); return; }
+    if (Number(request.road_distance_km) > 0) { setRequestRoadKm(Number(request.road_distance_km)); return; }
+    if (request.pickup_lat == null || request.pickup_lng == null || request.destination_lat == null || request.destination_lng == null) { setRequestRoadKm(null); return; }
+    let active = true;
+    setRequestRoadKm(null);
+    fetchRoadDistanceKm(
+      { lat: request.pickup_lat, lng: request.pickup_lng },
+      { lat: request.destination_lat, lng: request.destination_lng },
+      2,
+      request.intermediate_stops || []
+    ).then(km => { if (active) setRequestRoadKm(km); });
+    return () => { active = false; };
+  }, [request?.id, request?.pickup_lat, request?.pickup_lng, request?.destination_lat, request?.destination_lng, request?.intermediate_stops]);
 
   // Live-refresh this page as the driver progresses the job (en route, collected,
   // etc.) or new offers come in, so the customer doesn't need to check notifications.
@@ -126,6 +143,9 @@ export default function RequestDetail() {
   const counterOffer = async (offer, nextPrice) => {
     setAccepting(offer.id);
     try {
+      const minimumPrice = minimumBidPriceForDistance(requestRoadKm);
+      if (minimumPrice == null) throw new Error("The actual road distance is unavailable. Please retry after confirming the route locations.");
+      if (Number(nextPrice) + 0.000001 < minimumPrice) throw new Error(`Your counteroffer must be at least ${formatMoney(minimumPrice)} (${MIN_BID_RATE_PER_KM.toFixed(2)}/km).`);
       const { error } = await supabase.rpc('counter_job_offer', {
         p_offer_id: offer.id,
         p_price: nextPrice,
@@ -474,7 +494,7 @@ export default function RequestDetail() {
           ) : (
             <div className="space-y-3">
               {pendingOffers.slice().sort((a, b) => sortBy === "rating" ? (b.driver_rating || 0) - (a.driver_rating || 0) : a.price - b.price).map((o) => (
-                <DriverBidCard key={o.id} offer={o} request={request} initialExpanded={new URLSearchParams(window.location.search).get("offer") === o.id} busy={Boolean(accepting)} canAccept={o.last_countered_by !== request.customer_id} canCounter={o.last_countered_by !== request.customer_id} onAccept={() => acceptOffer(o)} onDecline={() => declineOffer(o)} onCounter={(price) => counterOffer(o, price)} />
+                <DriverBidCard key={o.id} offer={o} request={request} initialExpanded={new URLSearchParams(window.location.search).get("offer") === o.id} busy={Boolean(accepting)} canAccept={o.last_countered_by !== request.customer_id} canCounter={o.last_countered_by !== request.customer_id} minimumPrice={minimumBidPriceForDistance(requestRoadKm) ?? 0} onAccept={() => acceptOffer(o)} onDecline={() => declineOffer(o)} onCounter={(price) => counterOffer(o, price)} />
               ))}
             </div>
           )}
