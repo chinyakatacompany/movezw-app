@@ -40,7 +40,8 @@ function exportDriverContacts(drivers) {
       "BEGIN:VCARD",
       "VERSION:3.0",
       `FN:${displayName}`,
-      `N:${name};;;;`,
+      // Put the size in both FN and N because some phone contact apps use N as the display name.
+      `N:${displayName};;;;`,
       `TEL;TYPE=CELL,VOICE:${phone}`,
       email,
       "ORG:MoveZW",
