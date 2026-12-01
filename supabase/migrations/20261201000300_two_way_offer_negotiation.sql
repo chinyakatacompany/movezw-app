@@ -155,11 +155,6 @@ begin
   values (auth.uid(), v_actor_label, 'offer_accepted', 'transport_request', v_request.id,
           'Negotiated price accepted' || (case when v_commission > 0 then '; $' || v_commission || ' commission reserved from driver wallet.' else '.' end), v_commission);
 
-  if auth.uid() = v_offer.driver_id then
-    insert into notifications(user_id,type,title,message,link)
-    values(v_request.customer_id,'offer_accepted','Driver accepted your counteroffer','The driver accepted your price. Your job is now confirmed.','/customer/request/'||v_request.id);
-  end if;
-
   return jsonb_build_object('commission', v_commission);
 end;
 $function$;
@@ -171,7 +166,7 @@ begin
      and (new.accepted_driver_id is distinct from old.accepted_driver_id or new.status is distinct from old.status) then
     if auth.uid() = new.accepted_driver_id then
       insert into public.notifications(user_id,type,title,message,link)
-      values(new.accepted_driver_id,'offer_accepted','Your negotiated price was accepted','The customer confirmed your agreed price. Open the job for delivery details.','/driver/job/'||new.id);
+      values(new.customer_id,'offer_accepted','Driver accepted your counteroffer','The driver accepted your price. Your job is now confirmed.','/customer/request/'||new.id);
     else
       insert into public.notifications(user_id,type,title,message,link)
       values(new.accepted_driver_id,'offer_accepted','Your offer was accepted','The customer accepted your offer. Open the job for delivery details.','/driver/job/'||new.id);
