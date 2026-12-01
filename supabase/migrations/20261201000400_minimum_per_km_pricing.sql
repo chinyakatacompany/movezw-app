@@ -10,7 +10,7 @@ alter table public.transport_requests
 create or replace function public.enforce_movezw_minimum_rate()
 returns trigger
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 declare
