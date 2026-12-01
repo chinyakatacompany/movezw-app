@@ -233,7 +233,7 @@ export default function RouteMap({ from, to, waypoints = [], height = 260, fromL
     if (!to) {
       if (map.getLayer("route-line-casing")) map.setLayoutProperty("route-line-casing", "visibility", "none");
       if (map.getLayer("route-line")) map.setLayoutProperty("route-line", "visibility", "none");
-      map.easeTo({ center: [from.lng, from.lat], zoom: 15 });
+      map.easeTo({ center: [from.lng, from.lat], zoom: immersive ? 17 : 15 });
       return;
     }
 
@@ -270,7 +270,7 @@ export default function RouteMap({ from, to, waypoints = [], height = 260, fromL
       // truck/pickup side toward the bottom, like a driving map.
       map.easeTo({
         center: [from.lng, from.lat],
-        zoom: 15.5,
+        zoom: 17,
         bearing: bearingBetween(from, to),
         pitch: 35,
         duration: MARKER_TRANSITION_MS,
