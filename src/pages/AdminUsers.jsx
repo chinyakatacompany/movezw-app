@@ -81,12 +81,25 @@ export default function AdminUsers() {
   const [confirmingEmailId, setConfirmingEmailId] = useState(null);
 
   const load = () => {
-    supabase
-      .rpc("admin_user_directory")
-      .then(({ data, error }) => {
-        if (error) { console.error("Failed to load users:", error); return; }
-        setUsers(data || []);
-      });
+    Promise.all([
+      supabase.rpc("admin_user_directory"),
+      supabase.from("driver_profiles").select("user_id, vehicle_type, capacity_tonnes"),
+    ]).then(([directoryResult, driverResult]) => {
+      const { data, error } = directoryResult;
+      if (error) { console.error("Failed to load users:", error); return; }
+      if (driverResult.error) console.error("Could not load driver vehicle details:", driverResult.error);
+      const driverDetails = new Map((driverResult.data || []).map((profile) => [profile.user_id, profile]));
+      setUsers((data || []).map((user) => {
+        if (user.role !== "driver") return user;
+        const details = driverDetails.get(user.id);
+        return {
+          ...user,
+          vehicle_type: details?.vehicle_type || user.vehicle_type || (
+            details?.capacity_tonnes ? `${details.capacity_tonnes} tonne` : user.vehicle_type
+          ),
+        };
+      }));
+    });
   };
 
   useEffect(() => {
