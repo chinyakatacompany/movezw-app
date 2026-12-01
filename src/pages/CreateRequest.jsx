@@ -154,6 +154,7 @@ export default function CreateRequest() {
         destination: form.destination,
         destination_lat: destinationCoords?.lat ?? null,
         destination_lng: destinationCoords?.lng ?? null,
+        road_distance_km: tripKm,
         ...(stops.length ? { intermediate_stops: stops.map(({id, ...stop}) => stop) } : {}),
         cargo_type: form.cargo_type,
         vehicle_category: form.vehicle_type,
