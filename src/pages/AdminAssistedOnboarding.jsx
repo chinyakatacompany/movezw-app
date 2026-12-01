@@ -52,9 +52,14 @@ export default function AdminAssistedOnboarding() {
       <h1 className="text-2xl font-bold tracking-tight mb-1">
         {existing ? "Edit" : "Verify"} {target.full_name || "driver"}
       </h1>
-      <p className="text-sm text-muted-foreground mb-6">
+      <p className="text-sm text-muted-foreground mb-4">
         Upload their documents below — submitting {existing ? "saves changes" : "verifies this driver immediately"}.
       </p>
+      {existing?.verification_status === "approved" && (
+        <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
+          This driver is already verified. You can replace any document that needs updating. Their approved status will remain active when you save; the new documents will be stored on the driver profile.
+        </div>
+      )}
 
       <label className="flex items-start gap-2.5 mb-5 bg-amber-50 border border-amber-200 rounded-xl p-3 cursor-pointer select-none">
         <input
