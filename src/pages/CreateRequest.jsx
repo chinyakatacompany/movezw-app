@@ -24,27 +24,8 @@ const RouteMap = React.lazy(() => import("@/components/RouteMap"));
 // near-duplicate postings.
 const MAX_LOADS = 10;
 
-// Recommended $/km by vehicle size, shown to the customer as a starting
-// point for their budget — bigger trucks cost more to run, so a flat rate
-// across all vehicle types either overpays for a van or underpays for an
-// articulated truck. The selected vehicle and entered cargo weight also
-// determine which vehicle-capacity group receives the new-job alert.
-const VEHICLE_CATEGORIES = ['Cargo Van', 'Pickup', '1–4 tonnes', '5–10 tonnes', '11–20 tonnes', '20 tonnes and above'];
-const RATE_PER_KM = {
-  "1–4 tonnes": 1.5, "5–10 tonnes": 2, "11–20 tonnes": 2.5, "20 tonnes and above": 3,
-  "Small Delivery Vehicle": 1,
-  Pickup: 1.2,
-  "Cargo Van": 1.2,
-  "1 Ton Truck": 1.25,
-  "3 Ton Truck": 1.5,
-  "5 Ton Truck": 1.5,
-  "10 Ton Truck": 2,
-  "15 Ton Truck": 2.25,
-  "20 Ton Truck": 2.5,
-  "30 Ton Truck": 2.75,
-  "40 Ton Truck": 3,
-  "Articulated Truck": 3,
-};
+// MoveZW's standard recommended customer rate is $1.50 per road kilometre.
+// The separate minimum floor is $1.35/km and is enforced at submission/database level.
 
 export default function CreateRequest() {
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -110,7 +91,7 @@ export default function CreateRequest() {
     return () => { active = false; };
   }, [pickupCoords, destinationCoords, distanceRetryToken, stops]);
 
-  const recommendedRate = Math.max(RECOMMENDED_CUSTOMER_RATE_PER_KM, RATE_PER_KM[form.vehicle_type] ?? RECOMMENDED_CUSTOMER_RATE_PER_KM);
+  const recommendedRate = RECOMMENDED_CUSTOMER_RATE_PER_KM;
   const minimumBudget = tripKm != null ? minimumCustomerBudget(tripKm) : null;
   const recommendedPrice = tripKm != null ? Math.max(minimumBudget, Math.round(recommendedRate * tripKm)) : null;
 
@@ -418,7 +399,7 @@ export default function CreateRequest() {
               <div className="flex items-center justify-between gap-3 rounded-xl bg-primary/5 border border-primary/20 px-3.5 py-2.5">
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-primary">Recommended: {formatMoney(recommendedPrice)}</p>
-                  <p className="text-[11px] text-muted-foreground">{tripKm.toFixed(1)} km road distance × ${recommendedRate.toFixed(2)}/km for a {form.vehicle_type}</p>
+                  <p className="text-[11px] text-muted-foreground">{tripKm.toFixed(1)} km road distance × ${recommendedRate.toFixed(2)}/km recommended rate</p>
                 </div>
                 <button type="button" onClick={() => set("budget", String(recommendedPrice))} className="text-xs font-semibold text-primary underline shrink-0">
                   Use this
