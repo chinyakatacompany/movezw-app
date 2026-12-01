@@ -19,29 +19,37 @@ function escapeVCard(value = "") {
 }
 
 function exportDriverContacts(drivers) {
-  const contacts = drivers.filter((driver) => driver.phone && !driver.deleted_at);
+  const contacts = drivers.filter((driver) =>
+    driver.role === "driver" && driver.phone && !driver.deleted_at
+  );
   if (!contacts.length) {
     toast({ title: "No driver phone numbers available", description: "There are no active driver records with a phone number to export." });
     return;
   }
 
   const cards = contacts.map((driver) => {
-    const name = escapeVCard(driver.full_name || "MoveZW Driver");
-    const phone = String(driver.phone).trim().replace(/[\r\n]/g, "");
+    const fullName = String(driver.full_name || "MoveZW Driver").trim();
+    const vehicleType = String(
+      driver.vehicle_type || driver.vehicle_category || driver.capacity_tonnes && `${driver.capacity_tonnes} tonne` || "Vehicle type not recorded"
+    ).trim();
+    const displayName = escapeVCard(`${fullName} - ${vehicleType}`);
+    const name = escapeVCard(fullName);
+    const phone = String(driver.phone).trim().replace(/[\\r\\n]/g, "");
     const email = driver.email ? `EMAIL;TYPE=INTERNET:${escapeVCard(driver.email)}` : "";
     return [
       "BEGIN:VCARD",
       "VERSION:3.0",
-      `FN:${name}`,
+      `FN:${displayName}`,
       `N:${name};;;;`,
       `TEL;TYPE=CELL,VOICE:${phone}`,
       email,
       "ORG:MoveZW",
+      `NOTE:Vehicle type: ${escapeVCard(vehicleType)}`,
       "END:VCARD",
-    ].filter(Boolean).join("\r\n");
+    ].filter(Boolean).join("\\r\\n");
   });
 
-  const file = new Blob(["\uFEFF", cards.join("\r\n") + "\r\n"], { type: "text/vcard;charset=utf-8" });
+  const file = new Blob(["\\uFEFF", cards.join("\\r\\n") + "\\r\\n"], { type: "text/vcard;charset=utf-8" });
   const url = URL.createObjectURL(file);
   const link = document.createElement("a");
   link.href = url;
@@ -52,7 +60,7 @@ function exportDriverContacts(drivers) {
   URL.revokeObjectURL(url);
   toast({
     title: "Driver contacts exported",
-    description: `${contacts.length} driver contact${contacts.length === 1 ? "" : "s"} saved to a contacts file. Open the .vcf file on your phone and choose Add all contacts.`,
+    description: `${contacts.length} driver contact${contacts.length === 1 ? "" : "s"} saved with each driver's name and vehicle type. Open the .vcf file on your phone and choose Add all contacts.`,
   });
 }
 
