@@ -15,7 +15,7 @@ import { notifyMatchingReturnLoadDriversForRequest, fetchRoadDistanceKm } from "
 import { toast } from "@/components/ui/use-toast";
 import { cn } from "@/lib/utils";
 import { geolocationUnavailableReason, formatReverseAddress } from "@/lib/geo";
-import { MINIMUM_CUSTOMER_RATE_PER_KM, minimumCustomerBudget } from "@/lib/pricing";
+import { RECOMMENDED_CUSTOMER_RATE_PER_KM, MINIMUM_CUSTOMER_RATE_PER_KM, minimumCustomerBudget } from "@/lib/pricing";
 
 const RouteMap = React.lazy(() => import("@/components/RouteMap"));
 
@@ -110,7 +110,7 @@ export default function CreateRequest() {
     return () => { active = false; };
   }, [pickupCoords, destinationCoords, distanceRetryToken, stops]);
 
-  const recommendedRate = Math.max(MINIMUM_CUSTOMER_RATE_PER_KM, RATE_PER_KM[form.vehicle_type] ?? MINIMUM_CUSTOMER_RATE_PER_KM);
+  const recommendedRate = Math.max(RECOMMENDED_CUSTOMER_RATE_PER_KM, RATE_PER_KM[form.vehicle_type] ?? RECOMMENDED_CUSTOMER_RATE_PER_KM);
   const minimumBudget = tripKm != null ? minimumCustomerBudget(tripKm) : null;
   const recommendedPrice = tripKm != null ? Math.max(minimumBudget, Math.round(recommendedRate * tripKm)) : null;
 
@@ -427,7 +427,7 @@ export default function CreateRequest() {
             )}
             {distanceLoading && (
               <div className="flex items-center gap-2 rounded-xl bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
-                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> Calculating a recommended price for this route...
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> Calculating the recommended price and minimum for this route...
               </div>
             )}
             {distanceFailed && (
@@ -447,13 +447,13 @@ export default function CreateRequest() {
               />
             </div>
             {minimumBudget != null ? (
-              <p className="text-xs text-muted-foreground">Minimum allowed: <strong>{formatMoney(minimumBudget)}</strong> ({tripKm.toFixed(1)} km × $1.50/km). You may offer more, but not less.</p>
+              <p className="text-xs text-muted-foreground">Minimum allowed: <strong>{formatMoney(minimumBudget)}</strong> ({tripKm.toFixed(1)} km × $1.35/km). You may offer more, but not less.</p>
             ) : distanceLoading ? (
               <p className="text-xs text-muted-foreground">Calculating the complete road distance and minimum budget…</p>
             ) : distanceFailed ? (
               <p className="text-xs text-muted-foreground">The road distance could not be calculated. Retry before posting this request.</p>
             ) : (
-              <p className="text-xs text-muted-foreground">Select exact pickup and destination locations to calculate the minimum price of $1.50 per road kilometre.</p>
+              <p className="text-xs text-muted-foreground">Select exact pickup and destination locations to calculate the minimum price of $1.35 per road kilometre.</p>
             )}
             {minimumBudget != null && Number(form.budget) > 0 && Number(form.budget) < minimumBudget && (
               <p className="text-xs text-destructive font-medium">This budget is below the required minimum. Enter at least {formatMoney(minimumBudget)}.</p>
