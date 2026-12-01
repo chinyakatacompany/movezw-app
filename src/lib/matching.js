@@ -117,7 +117,6 @@ export function findMatchingDrivers(request, drivers, filterEnabled = false) {
   return drivers
     .filter((d) => d.verification_status === "approved")
     .filter((d) => (d.availability_status || "offline") === "online")
-    .filter((d) => vehicleFits(d, request, filterEnabled))
     .map((d) => scoreDriver(d, request))
     .sort((a, b) => b.score - a.score)
     .map((r) => r.driver);
@@ -140,9 +139,7 @@ export async function notifyMatchingDriversForRequest(request) {
     drivers.push(...(data || []));
     if (!data || data.length < 500) break;
   }
-  const { data: marketplaceSettings } = await supabase.from("marketplace_settings")
-    .select("filter_jobs_by_vehicle_size").eq("id", "global").single();
-  const matched = findMatchingDrivers(request, drivers, Boolean(marketplaceSettings?.filter_jobs_by_vehicle_size));
+  const matched = findMatchingDrivers(request, drivers);
   const budgetLabel = request.budget ? `$${request.budget}` : "flexible budget";
   for (let start = 0; start < matched.length; start += 100) {
     await Promise.all(
