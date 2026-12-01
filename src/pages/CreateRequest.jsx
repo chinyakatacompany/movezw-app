@@ -11,7 +11,7 @@ import { Dialog, DialogTrigger, DialogContent, DialogTitle } from "@/components/
 import PhotoUpload from "@/components/PhotoUpload";
 import AddressSearchInput from "@/components/AddressSearchInput";
 import { CARGO_TYPES, PAYMENT_TERMS, formatMoney, normalizePaymentSplit } from "@/lib/movezw";
-import { notifyMatchingReturnLoadDriversForRequest, fetchRoadDistanceKm } from "@/lib/matching";
+import { notifyMatchingReturnLoadDriversForRequest, fetchRoadDistanceKm, RECOMMENDED_RATE_PER_KM, MIN_BID_RATE_PER_KM } from "@/lib/matching";
 import { toast } from "@/components/ui/use-toast";
 import { cn } from "@/lib/utils";
 import { geolocationUnavailableReason, formatReverseAddress } from "@/lib/geo";
@@ -23,27 +23,11 @@ const RouteMap = React.lazy(() => import("@/components/RouteMap"));
 // near-duplicate postings.
 const MAX_LOADS = 10;
 
-// Recommended $/km by vehicle size, shown to the customer as a starting
-// point for their budget — bigger trucks cost more to run, so a flat rate
-// across all vehicle types either overpays for a van or underpays for an
-// articulated truck. The selected vehicle and entered cargo weight also
-// determine which vehicle-capacity group receives the new-job alert.
+// The recommended customer budget is a consistent $2/km for every vehicle.
+// Driver bids and customer/driver counteroffers may negotiate down, but never
+// below the marketplace floor of $1.50/km. Vehicle selection still controls
+// job matching and notification visibility, not the recommended rate.
 const VEHICLE_CATEGORIES = ['Cargo Van', 'Pickup', '1–4 tonnes', '5–10 tonnes', '11–20 tonnes', '20 tonnes and above'];
-const RATE_PER_KM = {
-  "1–4 tonnes": 1.5, "5–10 tonnes": 2, "11–20 tonnes": 2.5, "20 tonnes and above": 3,
-  "Small Delivery Vehicle": 1,
-  Pickup: 1.2,
-  "Cargo Van": 1.2,
-  "1 Ton Truck": 1.25,
-  "3 Ton Truck": 1.5,
-  "5 Ton Truck": 1.5,
-  "10 Ton Truck": 2,
-  "15 Ton Truck": 2.25,
-  "20 Ton Truck": 2.5,
-  "30 Ton Truck": 2.75,
-  "40 Ton Truck": 3,
-  "Articulated Truck": 3,
-};
 
 export default function CreateRequest() {
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -109,8 +93,9 @@ export default function CreateRequest() {
     return () => { active = false; };
   }, [pickupCoords, destinationCoords, distanceRetryToken, stops]);
 
-  const recommendedRate = RATE_PER_KM[form.vehicle_type] ?? 1.2;
-  const recommendedPrice = tripKm != null ? Math.round(recommendedRate * tripKm) : null;
+  const recommendedRate = RECOMMENDED_RATE_PER_KM;
+  const recommendedPrice = tripKm != null ? Math.round(recommendedRate * tripKm * 100) / 100 : null;
+  const minimumBudget = tripKm != null ? Math.ceil(tripKm * MIN_BID_RATE_PER_KM * 100) / 100 : null;
 
   const useMyLocation = () => {
     const reason = geolocationUnavailableReason();
@@ -152,6 +137,10 @@ export default function CreateRequest() {
         description: "Use two percentages that total 100, for example 80/20, 20/80 or 65/35.",
         variant: "destructive",
       });
+      return;
+    }
+    if (minimumBudget != null && Number(form.budget) < minimumBudget) {
+      toast({ title: "Budget is below the minimum", description: `The minimum for this ${tripKm.toFixed(1)} km road route is ${formatMoney(minimumBudget)} (${MIN_BID_RATE_PER_KM.toFixed(2)}/km).`, variant: "destructive" });
       return;
     }
     setLoading(true);
@@ -430,15 +419,16 @@ export default function CreateRequest() {
             <div className="relative">
               <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
-                id="budget" type="number" min="0" step="1"
+                id="budget" type="number" min={minimumBudget ?? 0} step="0.01"
                 placeholder={recommendedPrice != null ? String(recommendedPrice) : "e.g. 50"}
                 value={form.budget} onChange={(e) => set("budget", e.target.value)} className="pl-10" required
               />
             </div>
+            {minimumBudget != null && <p className="text-xs text-muted-foreground">Minimum allowed budget: {formatMoney(minimumBudget)} (${MIN_BID_RATE_PER_KM.toFixed(2)}/km). Recommended: $2.00/km. Drivers and customers can negotiate back and forth above the minimum.</p>}
             {recommendedPrice != null && Number(form.budget) > 0 && Number(form.budget) < recommendedPrice ? (
-              <p className="text-xs text-amber-600 font-medium">Below our recommended price — drivers may be less likely to accept.</p>
+              <p className="text-xs text-amber-600 font-medium">Below our recommended price, but still above the minimum — drivers may be less likely to accept.</p>
             ) : (
-              <p className="text-xs text-muted-foreground">Drivers will quote around your budget — you pick the best offer.</p>
+              <p className="text-xs text-muted-foreground">Drivers can submit bids, and both sides can keep counteroffering until one accepts.</p>
             )}
           </div>
           <div className="space-y-2">
