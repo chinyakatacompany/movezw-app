@@ -17,7 +17,7 @@ export default function AttentionInbox() {
     let active = true;
     const announced = new Set();
     const refresh = async () => {
-      const { data, error } = await supabase.from('notifications').select('*').eq('user_id', user.id).eq('is_read', false).in('type', ['driver_registered', 'job_ring']).order('created_at', { ascending: false }).limit(50);
+      const { data, error } = await supabase.from('notifications').select('*').eq('user_id', user.id).eq('is_read', false).in('type', ['driver_registered', 'job_ring', 'return_load_match']).order('created_at', { ascending: false }).limit(50);
       if (!active || error) return;
       const pending = (data || []).filter(n => !dismissed.current.has(n.id) && (n.type !== 'job_ring' || Date.now() - Date.parse(n.created_at) < 180000));
       if (pending.some(n => !announced.has(n.id))) {

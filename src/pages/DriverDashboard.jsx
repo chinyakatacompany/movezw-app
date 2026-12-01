@@ -35,9 +35,8 @@ export default function DriverDashboard() {
   const [profileLoading, setProfileLoading] = useState(true);
   const [allOpenRequests, setOpenRequests] = useState(null);
   const unexpired = useUnexpiredRequests(allOpenRequests);
-  const heavyVehicle = ["15 Ton Truck","20 Ton Truck","30 Ton Truck","40 Ton Truck","Articulated Truck"].includes(profile?.vehicle_type);
-  const openRequests = unexpired?.filter(job => !job.vehicle_category ||
-    (heavyVehicle === ["11–20 tonnes","20 tonnes and above"].includes(job.vehicle_category))) ?? null;
+  // Every approved driver sees every open job, regardless of vehicle category.
+  const openRequests = unexpired ?? null;
   const [myJobs, setMyJobs] = useState(null);
   const [driverPos, setDriverPos] = useState(null);
   const [locationPermission, setLocationPermission] = useState("checking");
@@ -112,16 +111,30 @@ export default function DriverDashboard() {
         setProfile(data?.[0] || null);
         setProfileLoading(false);
       });
-    supabase
-      .from("transport_requests")
-      .select("*")
-      .eq("status", "open")
-      .order("created_at", { ascending: false })
-      .limit(30)
-      .then(({ data, error }) => {
-        if (error) console.error("Failed to load open requests:", error);
-        setOpenRequests(data || []);
-      });
+    let active = true;
+    const loadAllOpenRequests = async () => {
+      try {
+        const requests = [];
+        for (let offset = 0; active; offset += 500) {
+          const { data, error } = await supabase
+            .from("transport_requests")
+            .select("*")
+            .eq("status", "open")
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(offset, offset + 499);
+          if (error) throw error;
+          requests.push(...(data || []));
+          if (!data || data.length < 500) break;
+        }
+        if (active) setOpenRequests(requests);
+      } catch (error) {
+        console.error("Failed to load all open requests:", error);
+        if (active) setOpenRequests([]);
+      }
+    };
+    void loadAllOpenRequests();
+    return () => { active = false; };
   }, [user?.id]);
 
   useEffect(() => {
@@ -412,6 +425,10 @@ export default function DriverDashboard() {
           </span>
         </div>
         <AvailabilityToggle value={profile.availability_status} onChange={updateAvailability} disabled={toggling} />
+      </div>
+
+      <div className="rounded-xl border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
+        All approved MoveZW drivers can view and bid on every open job, regardless of vehicle size.
       </div>
 
       <NotificationSettings description="Get notified the moment a matching job comes in, even with the app in the background." />

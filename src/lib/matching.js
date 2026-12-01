@@ -14,7 +14,7 @@ export const AVAILABILITY_LABELS = {
   offline: "Offline",
 };
 
-// Vehicle capacity ordering — ready for future cargo-weight → vehicle matching
+// Vehicle capacity ordering is informational only. It must never restrict marketplace visibility or a driver's ability to submit a bid.
 export const VEHICLE_CAPACITY_RANK = {
   Motorcycle: 1,
   Pickup: 2,
@@ -69,10 +69,10 @@ export async function fetchRoadDistanceKm(from, to, retries = 2, waypoints = [])
   return null;
 }
 
-// Vehicle size does not restrict alerts. Every approved online driver with a
-// registered vehicle may see the request and decide whether to quote.
-export function vehicleFits(driver, _request) {
-  return Boolean(driver?.vehicle_type);
+// Compatibility helper retained for older imports: vehicle size never
+// excludes a driver from seeing or bidding on an open job.
+export function vehicleFits() {
+  return true;
 }
 
 // Score a driver for a request (higher = better match).
@@ -110,11 +110,10 @@ export function scoreDriver(driver, request) {
 }
 
 // Return ranked list of qualified, available drivers for a request.
-export function findMatchingDrivers(request, drivers) {
+export function findMatchingDrivers(request, drivers, filterEnabled = false) {
   return drivers
     .filter((d) => d.verification_status === "approved")
     .filter((d) => (d.availability_status || "offline") === "online")
-    .filter((d) => vehicleFits(d, request))
     .map((d) => scoreDriver(d, request))
     .sort((a, b) => b.score - a.score)
     .map((r) => r.driver);
