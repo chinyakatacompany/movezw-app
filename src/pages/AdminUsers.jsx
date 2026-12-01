@@ -3,12 +3,58 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/api/supabaseClient";
 import { useAuth } from "@/lib/AuthContext";
 import { Button } from "@/components/ui/button";
-import { Users, Loader2, Search, Ban, CheckCircle2, Pencil, Check, X, MessageCircle, Trash2, AlertTriangle } from "lucide-react";
+import { Users, Loader2, Search, Ban, CheckCircle2, Pencil, Check, X, MessageCircle, Trash2, AlertTriangle, Download } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "@/components/ui/use-toast";
 import { getOrCreateAdminConversation } from "@/lib/messaging";
 import { deleteAccount } from "@/lib/account";
 import ConfirmDialog from "@/components/shared/ConfirmDialog";
+
+function escapeVCard(value = "") {
+  return String(value)
+    .replace(/\\/g, "\\\\")
+    .replace(/\n/g, "\\n")
+    .replace(/,/g, "\\,")
+    .replace(/;/g, "\\;");
+}
+
+function exportDriverContacts(drivers) {
+  const contacts = drivers.filter((driver) => driver.phone && !driver.deleted_at);
+  if (!contacts.length) {
+    toast({ title: "No driver phone numbers available", description: "There are no active driver records with a phone number to export." });
+    return;
+  }
+
+  const cards = contacts.map((driver) => {
+    const name = escapeVCard(driver.full_name || "MoveZW Driver");
+    const phone = String(driver.phone).trim().replace(/[\r\n]/g, "");
+    const email = driver.email ? `EMAIL;TYPE=INTERNET:${escapeVCard(driver.email)}` : "";
+    return [
+      "BEGIN:VCARD",
+      "VERSION:3.0",
+      `FN:${name}`,
+      `N:${name};;;;`,
+      `TEL;TYPE=CELL,VOICE:${phone}`,
+      email,
+      "ORG:MoveZW",
+      "END:VCARD",
+    ].filter(Boolean).join("\r\n");
+  });
+
+  const file = new Blob(["\uFEFF", cards.join("\r\n") + "\r\n"], { type: "text/vcard;charset=utf-8" });
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `MoveZW-Driver-Contacts-${new Date().toISOString().slice(0, 10)}.vcf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  toast({
+    title: "Driver contacts exported",
+    description: `${contacts.length} driver contact${contacts.length === 1 ? "" : "s"} saved to a contacts file. Open the .vcf file on your phone and choose Add all contacts.`,
+  });
+}
 
 export default function AdminUsers() {
   const { user: admin } = useAuth();
@@ -146,8 +192,20 @@ export default function AdminUsers() {
 
   return (
     <div className="p-4 sm:p-6 max-w-5xl mx-auto">
-      <h1 className="text-2xl font-bold tracking-tight mb-1">User management</h1>
-      <p className="text-sm text-muted-foreground mb-5">All customers and drivers on MoveZW.</p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-5">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight mb-1">User management</h1>
+          <p className="text-sm text-muted-foreground">All customers and drivers on MoveZW.</p>
+        </div>
+        <Button
+          onClick={() => exportDriverContacts(users || [])}
+          disabled={users === null || !(users || []).some((u) => u.role === "driver" && u.phone && !u.deleted_at)}
+          className="shrink-0"
+        >
+          <Download className="w-4 h-4 mr-2" />
+          Export driver contacts
+        </Button>
+      </div>
 
       <div className="relative mb-5 max-w-sm">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
