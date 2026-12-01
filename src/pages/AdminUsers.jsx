@@ -19,24 +19,32 @@ function escapeVCard(value = "") {
 }
 
 function exportDriverContacts(drivers) {
-  const contacts = drivers.filter((driver) => driver.phone && !driver.deleted_at);
+  const contacts = drivers.filter((driver) =>
+    driver.role === "driver" && driver.phone && !driver.deleted_at
+  );
   if (!contacts.length) {
     toast({ title: "No driver phone numbers available", description: "There are no active driver records with a phone number to export." });
     return;
   }
 
   const cards = contacts.map((driver) => {
-    const name = escapeVCard(driver.full_name || "MoveZW Driver");
+    const fullName = String(driver.full_name || "MoveZW Driver").trim();
+    const vehicleType = String(
+      driver.vehicle_type || driver.vehicle_category || driver.capacity_tonnes && `${driver.capacity_tonnes} tonne` || "Vehicle type not recorded"
+    ).trim();
+    const displayName = escapeVCard(`${fullName} - ${vehicleType}`);
+    const name = escapeVCard(fullName);
     const phone = String(driver.phone).trim().replace(/[\r\n]/g, "");
     const email = driver.email ? `EMAIL;TYPE=INTERNET:${escapeVCard(driver.email)}` : "";
     return [
       "BEGIN:VCARD",
       "VERSION:3.0",
-      `FN:${name}`,
+      `FN:${displayName}`,
       `N:${name};;;;`,
       `TEL;TYPE=CELL,VOICE:${phone}`,
       email,
       "ORG:MoveZW",
+      `NOTE:Vehicle type: ${escapeVCard(vehicleType)}`,
       "END:VCARD",
     ].filter(Boolean).join("\r\n");
   });
@@ -52,7 +60,7 @@ function exportDriverContacts(drivers) {
   URL.revokeObjectURL(url);
   toast({
     title: "Driver contacts exported",
-    description: `${contacts.length} driver contact${contacts.length === 1 ? "" : "s"} saved to a contacts file. Open the .vcf file on your phone and choose Add all contacts.`,
+    description: `${contacts.length} driver contact${contacts.length === 1 ? "" : "s"} saved with each driver's name and vehicle type. Open the .vcf file on your phone and choose Add all contacts.`,
   });
 }
 
@@ -73,12 +81,25 @@ export default function AdminUsers() {
   const [confirmingEmailId, setConfirmingEmailId] = useState(null);
 
   const load = () => {
-    supabase
-      .rpc("admin_user_directory")
-      .then(({ data, error }) => {
-        if (error) { console.error("Failed to load users:", error); return; }
-        setUsers(data || []);
-      });
+    Promise.all([
+      supabase.rpc("admin_user_directory"),
+      supabase.from("driver_profiles").select("user_id, vehicle_type, capacity_tonnes"),
+    ]).then(([directoryResult, driverResult]) => {
+      const { data, error } = directoryResult;
+      if (error) { console.error("Failed to load users:", error); return; }
+      if (driverResult.error) console.error("Could not load driver vehicle details:", driverResult.error);
+      const driverDetails = new Map((driverResult.data || []).map((profile) => [profile.user_id, profile]));
+      setUsers((data || []).map((user) => {
+        if (user.role !== "driver") return user;
+        const details = driverDetails.get(user.id);
+        return {
+          ...user,
+          vehicle_type: details?.vehicle_type || user.vehicle_type || (
+            details?.capacity_tonnes ? `${details.capacity_tonnes} tonne` : user.vehicle_type
+          ),
+        };
+      }));
+    });
   };
 
   useEffect(() => {
