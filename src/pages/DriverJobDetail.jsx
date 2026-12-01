@@ -14,7 +14,7 @@ import { ArrowLeft, MapPin, Navigation, Loader2, Check, DollarSign, Package, Mes
 import { StatusBadge, nextJobStep, STATUS_FLOW, STATUS_LABELS, formatMoney, timeAgo, formatDateTime, createNotification, notifyJobStatusChange, EmptyState, getPaymentTerms } from "@/lib/movezw";
 import { getOrCreateConversation } from "@/lib/messaging";
 import { notifyCustomersAlongRoute, distanceKm, fetchRoadDistanceKm } from "@/lib/matching";
-import { processJobCompletion, ensureWallet, getCommissionConfig } from "@/lib/payments";
+import { processJobCompletion, ensureWallet, getCommissionConfig, acceptOffer as acceptOfferRpc } from "@/lib/payments";
 import { cn } from "@/lib/utils";
 import { toast } from "@/components/ui/use-toast";
 import { geolocationUnavailableReason, geocodeAddress, locationErrorMessage, requestCurrentLocation } from "@/lib/geo";
@@ -322,6 +322,7 @@ export default function DriverJobDetail() {
           price: Number(price),
           note,
           status: "pending",
+          last_countered_by: user.id,
         })
         .select()
         .single();
@@ -351,12 +352,14 @@ export default function DriverJobDetail() {
     }
     setSubmitting(true);
     try {
-      const { error } = await supabase
-        .from("offers")
-        .update({ price: Number(price), eta_minutes: eta ? Number(eta) : null, note })
-        .eq("id", myOffer.id);
+      const { error } = await supabase.rpc("counter_job_offer", {
+        p_offer_id: myOffer.id,
+        p_price: Number(price),
+        p_eta_minutes: eta ? Number(eta) : null,
+        p_note: note || null,
+      });
       if (error) throw error;
-      toast({ title: "Quote updated!", description: "The customer has been notified of your new price." });
+      toast({ title: "Counteroffer sent", description: "The customer has been notified of your new price." });
       setEditingOffer(false);
       load();
     } catch (e) {
@@ -364,6 +367,18 @@ export default function DriverJobDetail() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const acceptCustomerCounter = async () => {
+    if (!myOffer?.id || myOffer.last_countered_by !== request?.customer_id) return;
+    setSubmitting(true);
+    try {
+      await acceptOfferRpc({ offerId: myOffer.id });
+      toast({ title: "Price agreed", description: "The customer’s counteroffer is accepted and the job is now confirmed." });
+      await load();
+    } catch (error) {
+      toast({ title: "Could not accept counteroffer", description: error.message, variant: "destructive" });
+    } finally { setSubmitting(false); }
   };
 
   const openChat = async () => {
@@ -992,25 +1007,26 @@ export default function DriverJobDetail() {
           <div className="w-12 h-12 rounded-full bg-amber-50 flex items-center justify-center mx-auto mb-2">
             <Loader2 className="w-6 h-6 text-amber-500" />
           </div>
-          <h2 className="text-sm font-semibold">Quote sent — waiting for customer</h2>
+          <h2 className="text-sm font-semibold">{myOffer.last_countered_by === request.customer_id ? "Customer sent a counteroffer" : "Waiting for customer response"}</h2>
           <JobContactActions request={request} recipientId={request.customer_id} />
-          <p className="text-sm text-muted-foreground mt-1">You offered <span className="font-semibold text-foreground">{formatMoney(myOffer.price)}</span> for this job.</p>
-          <button
-            type="button"
-            onClick={() => {
-              setPrice(String(myOffer.price ?? ""));
-              setEta(myOffer.eta_minutes != null ? String(myOffer.eta_minutes) : "");
-              setNote(myOffer.note || "");
-              setEditingOffer(true);
-            }}
-            className="mt-3 text-sm font-semibold text-primary underline"
-          >
-            Send a different price
-          </button>
+          <p className="text-sm text-muted-foreground mt-1">Current proposed price: <span className="font-semibold text-foreground">{formatMoney(myOffer.price)}</span></p>
+          {myOffer.last_countered_by === request.customer_id ? (
+            <div className="mt-3 flex flex-col gap-2">
+              <Button onClick={acceptCustomerCounter} disabled={submitting} className="w-full h-11 font-semibold">
+                {submitting ? "Confirming…" : "Accept customer's price"}
+              </Button>
+              <button type="button" onClick={() => {
+                setPrice(String(myOffer.price ?? ""));
+                setEta(myOffer.eta_minutes != null ? String(myOffer.eta_minutes) : "");
+                setNote(myOffer.note || "");
+                setEditingOffer(true);
+              }} className="text-sm font-semibold text-primary underline">Send another counteroffer</button>
+            </div>
+          ) : <p className="mt-3 text-xs text-amber-700">Your price is with the customer. You can accept or counter their next offer when it arrives.</p>}
         </div>
       )}
 
-      {myOffer && myOffer.status === "pending" && editingOffer && (
+      {myOffer && myOffer.status === "pending" && myOffer.last_countered_by === request.customer_id && editingOffer && (
         <div className="bg-card rounded-2xl border border-border p-4 space-y-4">
           <h2 className="text-sm font-semibold">Revise your quote</h2>
           <div className="space-y-2">

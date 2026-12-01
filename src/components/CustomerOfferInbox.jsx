@@ -91,8 +91,33 @@ function OfferInbox({ userId }) {
     };
   }, [userId, storageKey]);
 
+  const refreshSnapshot = async () => {
+    const requests = snapshot.requests;
+    if (!requests.length) return;
+    const ids = requests.map(r => r.id);
+    const { data, error } = await supabase.from('offers').select('*').in('request_id', ids).eq('status', 'pending').order('id');
+    if (error) throw error;
+    setSnapshot(current => ({ ...current, offers: data || [] }));
+  };
+
   const queue = pendingOfferQueue(snapshot.offers, snapshot.requests, reviewed);
   const offer = queue[0];
+  const counter = async (item, price) => {
+    setActing(item.id);
+    try {
+      const { error } = await supabase.rpc('counter_job_offer', {
+        p_offer_id: item.id,
+        p_price: price,
+        p_eta_minutes: item.eta_minutes ?? null,
+        p_note: item.note ?? null,
+      });
+      if (error) throw error;
+      toast({ title: 'Counteroffer sent', description: 'The driver has been notified.' });
+      await refreshSnapshot();
+    } catch (error) {
+      toast({ title: 'Could not send counteroffer', description: error.message, variant: 'destructive' });
+    } finally { setActing(null); }
+  };
   const decide = async (item, accept) => {
     setActing(item.id);
     try {
@@ -119,8 +144,10 @@ function OfferInbox({ userId }) {
         <DialogDescription>{queue.length} offer{queue.length === 1 ? '' : 's'} waiting for your review</DialogDescription>
         <div className="max-h-[65dvh] space-y-3 overflow-y-auto -mx-2 px-1 pb-2">
           {queue.map(item => <DriverBidCard key={item.id} offer={item} request={item.request} busy={Boolean(acting)}
+            canAccept={item.last_countered_by !== userId} canCounter={item.last_countered_by !== userId}
             onView={() => { setMinimized(true); navigate(`/customer/request/${item.request_id}?offer=${item.id}`); }}
-            onAccept={() => void decide(item, true)} onDecline={() => void decide(item, false)} />)}
+            onAccept={() => void decide(item, true)} onDecline={() => void decide(item, false)}
+            onCounter={(price) => void counter(item, price)} />)}
         </div>
         <button className="rounded-xl border py-3 font-medium" onClick={() => setMinimized(true)}>Review later</button>
       </DialogContent>

@@ -123,6 +123,23 @@ export default function RequestDetail() {
     }
   };
 
+  const counterOffer = async (offer, nextPrice) => {
+    setAccepting(offer.id);
+    try {
+      const { error } = await supabase.rpc('counter_job_offer', {
+        p_offer_id: offer.id,
+        p_price: nextPrice,
+        p_eta_minutes: offer.eta_minutes ?? null,
+        p_note: offer.note ?? null,
+      });
+      if (error) throw error;
+      toast({ title: 'Counteroffer sent', description: 'The driver has been notified and can accept or counter your price.' });
+      await load();
+    } catch (error) {
+      toast({ title: 'Could not send counteroffer', description: error.message, variant: 'destructive' });
+    } finally { setAccepting(null); }
+  };
+
   const declineOffer = async (offer) => {
     setAccepting(offer.id);
     try {
@@ -457,7 +474,7 @@ export default function RequestDetail() {
           ) : (
             <div className="space-y-3">
               {pendingOffers.slice().sort((a, b) => sortBy === "rating" ? (b.driver_rating || 0) - (a.driver_rating || 0) : a.price - b.price).map((o) => (
-                <DriverBidCard key={o.id} offer={o} request={request} initialExpanded={new URLSearchParams(window.location.search).get("offer") === o.id} busy={Boolean(accepting)} onAccept={() => acceptOffer(o)} onDecline={() => declineOffer(o)} />
+                <DriverBidCard key={o.id} offer={o} request={request} initialExpanded={new URLSearchParams(window.location.search).get("offer") === o.id} busy={Boolean(accepting)} canAccept={o.last_countered_by !== request.customer_id} canCounter={o.last_countered_by !== request.customer_id} onAccept={() => acceptOffer(o)} onDecline={() => declineOffer(o)} onCounter={(price) => counterOffer(o, price)} />
               ))}
             </div>
           )}
