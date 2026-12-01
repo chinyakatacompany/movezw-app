@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { minimumCustomerBudget } from "./pricing.js";
 
-test("minimum customer budget is $1.50 per road kilometre, rounded up to whole USD", () => {
-  assert.equal(minimumCustomerBudget(100), 150);
-  assert.equal(minimumCustomerBudget(100.1), 151);
-  assert.equal(minimumCustomerBudget(25), 38);
+test("minimum customer budget is $1.35 per road kilometre, rounded up to whole USD", () => {
+  assert.equal(minimumCustomerBudget(100), 135);
+  assert.equal(minimumCustomerBudget(100.1), 136);
+  assert.equal(minimumCustomerBudget(25), 34);
   assert.equal(minimumCustomerBudget(1), 2);
 });
 
