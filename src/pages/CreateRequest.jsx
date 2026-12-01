@@ -448,6 +448,10 @@ export default function CreateRequest() {
             </div>
             {minimumBudget != null ? (
               <p className="text-xs text-muted-foreground">Minimum allowed: <strong>{formatMoney(minimumBudget)}</strong> ({tripKm.toFixed(1)} km × $1.50/km). You may offer more, but not less.</p>
+            ) : distanceLoading ? (
+              <p className="text-xs text-muted-foreground">Calculating the complete road distance and minimum budget…</p>
+            ) : distanceFailed ? (
+              <p className="text-xs text-muted-foreground">The road distance could not be calculated. Retry before posting this request.</p>
             ) : (
               <p className="text-xs text-muted-foreground">Select exact pickup and destination locations to calculate the minimum price of $1.50 per road kilometre.</p>
             )}
