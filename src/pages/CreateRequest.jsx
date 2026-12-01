@@ -15,7 +15,7 @@ import { notifyMatchingReturnLoadDriversForRequest, fetchRoadDistanceKm } from "
 import { toast } from "@/components/ui/use-toast";
 import { cn } from "@/lib/utils";
 import { geolocationUnavailableReason, formatReverseAddress } from "@/lib/geo";
-import { RECOMMENDED_CUSTOMER_RATE_PER_KM, MINIMUM_CUSTOMER_RATE_PER_KM, minimumCustomerBudget } from "@/lib/pricing";
+import { RECOMMENDED_CUSTOMER_RATE_PER_KM, minimumCustomerBudget } from "@/lib/pricing";
 
 const RouteMap = React.lazy(() => import("@/components/RouteMap"));
 
@@ -152,7 +152,7 @@ export default function CreateRequest() {
       return;
     }
     if (!Number.isFinite(Number(form.budget)) || Number(form.budget) < minimumBudget) {
-      toast({ title: "Budget is below MoveZW minimum", description: "The minimum for this " + tripKm.toFixed(1) + " km road journey is $" + minimumBudget + " ($1.50 per km). Enter at least $" + minimumBudget + ".", variant: "destructive" });
+      toast({ title: "Budget is below MoveZW minimum", description: "The minimum for this " + tripKm.toFixed(1) + " km road journey is $" + minimumBudget + " ($1.35 per km). Enter at least $" + minimumBudget + ".", variant: "destructive" });
       return;
     }
     const paymentSplit = form.payment_terms === "split" ? normalizePaymentSplit(form.payment_split) : null;
