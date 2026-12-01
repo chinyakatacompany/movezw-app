@@ -46,10 +46,10 @@ function exportDriverContacts(drivers) {
       "ORG:MoveZW",
       `NOTE:Vehicle type: ${escapeVCard(vehicleType)}`,
       "END:VCARD",
-    ].filter(Boolean).join("\\r\\n");
+    ].filter(Boolean).join("\r\n");
   });
 
-  const file = new Blob(["\\uFEFF", cards.join("\\r\\n") + "\\r\\n"], { type: "text/vcard;charset=utf-8" });
+  const file = new Blob(["\uFEFF", cards.join("\r\n") + "\r\n"], { type: "text/vcard;charset=utf-8" });
   const url = URL.createObjectURL(file);
   const link = document.createElement("a");
   link.href = url;
