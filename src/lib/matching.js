@@ -14,7 +14,7 @@ export const AVAILABILITY_LABELS = {
   offline: "Offline",
 };
 
-// Vehicle capacity ordering — ready for future cargo-weight → vehicle matching
+// Vehicle capacity ordering is informational only. It must never restrict marketplace visibility or a driver's ability to submit a bid.
 export const VEHICLE_CAPACITY_RANK = {
   Motorcycle: 1,
   Pickup: 2,
@@ -69,13 +69,10 @@ export async function fetchRoadDistanceKm(from, to, retries = 2, waypoints = [])
   return null;
 }
 
-// Drivers receive all job alerts by default. If a driver opts into size
-// filtering, keep the dashboard/legacy client path aligned with server matching.
-export function vehicleFits(driver, request, filterEnabled = false) {
-  if (!filterEnabled) return true;
-  const heavyVehicle = ["15 Ton Truck", "20 Ton Truck", "30 Ton Truck", "40 Ton Truck", "Articulated Truck"].includes(driver?.vehicle_type);
-  const heavyRequest = ["11–20 tonnes", "20 tonnes and above"].includes(request?.vehicle_category);
-  return !request?.vehicle_category || heavyVehicle === heavyRequest;
+// Compatibility helper retained for older imports: vehicle size never
+// excludes a driver from seeing or bidding on an open job.
+export function vehicleFits() {
+  return true;
 }
 
 // Score a driver for a request (higher = better match).
