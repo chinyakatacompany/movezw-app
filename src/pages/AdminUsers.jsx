@@ -34,7 +34,7 @@ function exportDriverContacts(drivers) {
     ).trim();
     const displayName = escapeVCard(`${fullName} - ${vehicleType}`);
     const name = escapeVCard(fullName);
-    const phone = String(driver.phone).trim().replace(/[\\r\\n]/g, "");
+    const phone = String(driver.phone).trim().replace(/[\r\n]/g, "");
     const email = driver.email ? `EMAIL;TYPE=INTERNET:${escapeVCard(driver.email)}` : "";
     return [
       "BEGIN:VCARD",
