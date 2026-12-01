@@ -366,6 +366,7 @@ export default function AdminJobs() {
                     <AdminJobTracker
                       job={j}
                       busy={busy}
+                      onClose={() => setTrackingJobId(null)}
                       onAdvance={(job, nextStatus) => {
                         if (nextStatus === "completed") setStatusConfirm({ job, nextStatus });
                         else void advanceJob(job, nextStatus);
