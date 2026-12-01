@@ -1,4 +1,4 @@
--- Enforce a minimum customer-entered transport-request budget of USD 1.50
+-- Enforce a minimum customer-entered transport-request budget of USD 1.35
 -- per kilometre of the complete OSRM road route (including intermediate stops).
 -- The client stores the route distance rounded UP to 0.001 km; the database
 -- independently enforces the corresponding whole-dollar minimum on every insert
@@ -21,13 +21,13 @@ begin
       message = 'A complete road distance is required before a transport request can be posted.';
   end if;
 
-  minimum_budget := ceil(new.route_distance_km * 1.50 - 0.000000001);
+  minimum_budget := ceil(new.route_distance_km * 1.35 - 0.000000001);
 
   if new.budget is null or new.budget < minimum_budget then
     raise exception using
       errcode = '23514',
       message = format(
-        'The minimum customer budget is $%s at $1.50 per kilometre for this route.',
+        'The minimum customer budget is $%s at $1.35 per kilometre for this route.',
         minimum_budget
       );
   end if;
