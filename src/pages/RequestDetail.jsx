@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge, STATUS_FLOW, STATUS_LABELS, formatMoney, timeAgo, formatDate, createNotification, EmptyState, getPaymentTerms } from "@/lib/movezw";
 import { getOrCreateConversation } from "@/lib/messaging";
 import { acceptOffer as acceptOfferRpc, cancelTransportRequest } from "@/lib/payments";
+import { fetchRoadDistanceKm, MIN_BID_RATE_PER_KM, minimumBidPriceForDistance } from "@/lib/matching";
 import { toast } from "@/components/ui/use-toast";
 import { cn } from "@/lib/utils";
 const RouteMap = React.lazy(() => import("@/components/RouteMap"));
@@ -126,6 +127,18 @@ export default function RequestDetail() {
   const counterOffer = async (offer, nextPrice) => {
     setAccepting(offer.id);
     try {
+      let roadKm = Number(request?.road_distance_km) || null;
+      if (roadKm == null && request?.pickup_lat != null && request?.pickup_lng != null && request?.destination_lat != null && request?.destination_lng != null) {
+        roadKm = await fetchRoadDistanceKm(
+          { lat: request.pickup_lat, lng: request.pickup_lng },
+          { lat: request.destination_lat, lng: request.destination_lng },
+          2,
+          request.intermediate_stops || []
+        );
+      }
+      const minimumPrice = minimumBidPriceForDistance(roadKm);
+      if (minimumPrice == null) throw new Error("The actual road distance is unavailable. Please retry after confirming the route locations.");
+      if (Number(nextPrice) + 0.000001 < minimumPrice) throw new Error(`Your counteroffer must be at least ${formatMoney(minimumPrice)} (${MIN_BID_RATE_PER_KM.toFixed(2)}/km).`);
       const { error } = await supabase.rpc('counter_job_offer', {
         p_offer_id: offer.id,
         p_price: nextPrice,
@@ -474,7 +487,7 @@ export default function RequestDetail() {
           ) : (
             <div className="space-y-3">
               {pendingOffers.slice().sort((a, b) => sortBy === "rating" ? (b.driver_rating || 0) - (a.driver_rating || 0) : a.price - b.price).map((o) => (
-                <DriverBidCard key={o.id} offer={o} request={request} initialExpanded={new URLSearchParams(window.location.search).get("offer") === o.id} busy={Boolean(accepting)} canAccept={o.last_countered_by !== request.customer_id} canCounter={o.last_countered_by !== request.customer_id} onAccept={() => acceptOffer(o)} onDecline={() => declineOffer(o)} onCounter={(price) => counterOffer(o, price)} />
+                <DriverBidCard key={o.id} offer={o} request={request} initialExpanded={new URLSearchParams(window.location.search).get("offer") === o.id} busy={Boolean(accepting)} canAccept={o.last_countered_by !== request.customer_id} canCounter={o.last_countered_by !== request.customer_id} minimumPrice={request.road_distance_km ? minimumBidPriceForDistance(request.road_distance_km) : 0} onAccept={() => acceptOffer(o)} onDecline={() => declineOffer(o)} onCounter={(price) => counterOffer(o, price)} />
               ))}
             </div>
           )}
