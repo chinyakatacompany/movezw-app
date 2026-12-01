@@ -63,6 +63,50 @@ function JobBids({ jobId }) {
   </section>;
 }
 
+function AcceptedDriver({ driverId }) {
+  const [details, setDetails] = useState(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setDetails(null);
+    setFailed(false);
+    const loadDriver = async () => {
+      const [{ data: directory, error: directoryError }, { data: vehicles, error: vehicleError }] = await Promise.all([
+        supabase.rpc("admin_user_directory"),
+        supabase.from("driver_profiles").select("*").eq("user_id", driverId).order("created_at", { ascending: false }).limit(1),
+      ]);
+      if (!active) return;
+      if (directoryError || vehicleError) {
+        setFailed(true);
+        return;
+      }
+      const person = (directory || []).find((entry) => entry.id === driverId && entry.role === "driver");
+      setDetails({ person, vehicle: vehicles?.[0] || null });
+    };
+    void loadDriver();
+    return () => { active = false; };
+  }, [driverId]);
+
+  return (
+    <section className="mx-4 mb-4 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
+      <h3 className="text-sm font-semibold text-emerald-900">Driver who accepted this job</h3>
+      {failed ? <p className="mt-1 text-sm text-muted-foreground">Could not load the assigned driver's details.</p> :
+        !details ? <p className="mt-1 text-sm text-muted-foreground">Loading driver details…</p> :
+        !details.person ? <p className="mt-1 text-sm text-muted-foreground">Driver record not available.</p> : (
+          <div className="mt-2 space-y-1 text-sm">
+            <p className="font-semibold">{details.person.full_name || "MoveZW driver"}</p>
+            {details.person.phone ? <p>Phone: <a className="font-medium text-primary underline" href={`tel:${details.person.phone}`}>{details.person.phone}</a></p> : <p>Phone: Not provided</p>}
+            {details.person.email && <p>Email: {details.person.email}</p>}
+            {details.vehicle?.vehicle_type && <p>Vehicle: {details.vehicle.vehicle_type}</p>}
+            {details.vehicle?.location_area && <p>Based in: {details.vehicle.location_area}</p>}
+            <p className="text-xs text-emerald-800">Assigned driver ID: {driverId}</p>
+          </div>
+        )}
+    </section>
+  );
+}
+
 function JobViewHistory({ jobId }) {
   const [rows, setRows] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -329,7 +373,7 @@ export default function AdminJobs() {
                     />
                   </div>
                 )}
-                {bidJobId === j.id && <JobBids key={j.id} jobId={j.id} />}
+                {j.accepted_driver_id && <AcceptedDriver key={j.accepted_driver_id} driverId={j.accepted_driver_id} />}\n                {bidJobId === j.id && <JobBids key={j.id} jobId={j.id} />}
                 {viewersOpen && (
                   <div className="px-4 pb-4 sm:pl-[5.75rem]">
                     <JobViewHistory key={j.id} jobId={j.id} />
