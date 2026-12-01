@@ -15,6 +15,7 @@ import { notifyMatchingReturnLoadDriversForRequest, fetchRoadDistanceKm } from "
 import { toast } from "@/components/ui/use-toast";
 import { cn } from "@/lib/utils";
 import { geolocationUnavailableReason, formatReverseAddress } from "@/lib/geo";
+import { RECOMMENDED_CUSTOMER_RATE_PER_KM, minimumCustomerBudget } from "@/lib/pricing";
 
 const RouteMap = React.lazy(() => import("@/components/RouteMap"));
 
@@ -23,27 +24,8 @@ const RouteMap = React.lazy(() => import("@/components/RouteMap"));
 // near-duplicate postings.
 const MAX_LOADS = 10;
 
-// Recommended $/km by vehicle size, shown to the customer as a starting
-// point for their budget — bigger trucks cost more to run, so a flat rate
-// across all vehicle types either overpays for a van or underpays for an
-// articulated truck. The selected vehicle and entered cargo weight also
-// determine which vehicle-capacity group receives the new-job alert.
-const VEHICLE_CATEGORIES = ['Cargo Van', 'Pickup', '1–4 tonnes', '5–10 tonnes', '11–20 tonnes', '20 tonnes and above'];
-const RATE_PER_KM = {
-  "1–4 tonnes": 1.5, "5–10 tonnes": 2, "11–20 tonnes": 2.5, "20 tonnes and above": 3,
-  "Small Delivery Vehicle": 1,
-  Pickup: 1.2,
-  "Cargo Van": 1.2,
-  "1 Ton Truck": 1.25,
-  "3 Ton Truck": 1.5,
-  "5 Ton Truck": 1.5,
-  "10 Ton Truck": 2,
-  "15 Ton Truck": 2.25,
-  "20 Ton Truck": 2.5,
-  "30 Ton Truck": 2.75,
-  "40 Ton Truck": 3,
-  "Articulated Truck": 3,
-};
+// MoveZW's standard recommended customer rate is $1.50 per road kilometre.
+// The separate minimum floor is $1.35/km and is enforced at submission/database level.
 
 export default function CreateRequest() {
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -109,8 +91,9 @@ export default function CreateRequest() {
     return () => { active = false; };
   }, [pickupCoords, destinationCoords, distanceRetryToken, stops]);
 
-  const recommendedRate = RATE_PER_KM[form.vehicle_type] ?? 1.2;
-  const recommendedPrice = tripKm != null ? Math.round(recommendedRate * tripKm) : null;
+  const recommendedRate = RECOMMENDED_CUSTOMER_RATE_PER_KM;
+  const minimumBudget = tripKm != null ? minimumCustomerBudget(tripKm) : null;
+  const recommendedPrice = tripKm != null ? Math.max(minimumBudget, Math.round(recommendedRate * tripKm)) : null;
 
   const useMyLocation = () => {
     const reason = geolocationUnavailableReason();
@@ -145,6 +128,14 @@ export default function CreateRequest() {
   const submit = async (e) => {
     e.preventDefault();
     if (stops.some(s => !s.label.trim() || s.lat == null || s.lng == null)) { toast({title: "Select an exact location for every stop", variant: "destructive"}); return; }
+    if (!pickupCoords || !destinationCoords || tripKm == null || distanceLoading || distanceFailed) {
+      toast({ title: "Calculate the complete road distance first", description: "Select the pickup, destination and every stop from the location suggestions. MoveZW needs the full road distance to enforce its minimum price.", variant: "destructive" });
+      return;
+    }
+    if (!Number.isFinite(Number(form.budget)) || Number(form.budget) < minimumBudget) {
+      toast({ title: "Budget is below MoveZW minimum", description: "The minimum for this " + tripKm.toFixed(1) + " km road journey is $" + minimumBudget + " ($1.35 per km). Enter at least $" + minimumBudget + ".", variant: "destructive" });
+      return;
+    }
     const paymentSplit = form.payment_terms === "split" ? normalizePaymentSplit(form.payment_split) : null;
     if (form.payment_terms === "split" && !paymentSplit) {
       toast({
@@ -166,6 +157,7 @@ export default function CreateRequest() {
         destination_lat: destinationCoords?.lat ?? null,
         destination_lng: destinationCoords?.lng ?? null,
         ...(stops.length ? { intermediate_stops: stops.map(({id, ...stop}) => stop) } : {}),
+        route_distance_km: Number((Math.ceil(tripKm * 1000) / 1000).toFixed(3)),
         cargo_type: form.cargo_type,
         vehicle_category: form.vehicle_type,
         cargo_weight: form.cargo_weight || null,
@@ -407,7 +399,7 @@ export default function CreateRequest() {
               <div className="flex items-center justify-between gap-3 rounded-xl bg-primary/5 border border-primary/20 px-3.5 py-2.5">
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-primary">Recommended: {formatMoney(recommendedPrice)}</p>
-                  <p className="text-[11px] text-muted-foreground">{tripKm.toFixed(1)} km road distance × ${recommendedRate.toFixed(2)}/km for a {form.vehicle_type}</p>
+                  <p className="text-[11px] text-muted-foreground">{tripKm.toFixed(1)} km road distance × ${recommendedRate.toFixed(2)}/km recommended rate</p>
                 </div>
                 <button type="button" onClick={() => set("budget", String(recommendedPrice))} className="text-xs font-semibold text-primary underline shrink-0">
                   Use this
@@ -416,7 +408,7 @@ export default function CreateRequest() {
             )}
             {distanceLoading && (
               <div className="flex items-center gap-2 rounded-xl bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
-                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> Calculating a recommended price for this route...
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> Calculating the recommended price and minimum for this route...
               </div>
             )}
             {distanceFailed && (
@@ -430,15 +422,22 @@ export default function CreateRequest() {
             <div className="relative">
               <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
-                id="budget" type="number" min="0" step="1"
-                placeholder={recommendedPrice != null ? String(recommendedPrice) : "e.g. 50"}
+                id="budget" type="number" min={minimumBudget ?? 1} step="1"
+                placeholder={recommendedPrice != null ? String(recommendedPrice) : "Calculate the route first"}
                 value={form.budget} onChange={(e) => set("budget", e.target.value)} className="pl-10" required
               />
             </div>
-            {recommendedPrice != null && Number(form.budget) > 0 && Number(form.budget) < recommendedPrice ? (
-              <p className="text-xs text-amber-600 font-medium">Below our recommended price — drivers may be less likely to accept.</p>
+            {minimumBudget != null ? (
+              <p className="text-xs text-muted-foreground">Minimum allowed: <strong>{formatMoney(minimumBudget)}</strong> ({tripKm.toFixed(1)} km × $1.35/km). You may offer more, but not less.</p>
+            ) : distanceLoading ? (
+              <p className="text-xs text-muted-foreground">Calculating the complete road distance and minimum budget…</p>
+            ) : distanceFailed ? (
+              <p className="text-xs text-muted-foreground">The road distance could not be calculated. Retry before posting this request.</p>
             ) : (
-              <p className="text-xs text-muted-foreground">Drivers will quote around your budget — you pick the best offer.</p>
+              <p className="text-xs text-muted-foreground">Select exact pickup and destination locations to calculate the minimum price of $1.35 per road kilometre.</p>
+            )}
+            {minimumBudget != null && Number(form.budget) > 0 && Number(form.budget) < minimumBudget && (
+              <p className="text-xs text-destructive font-medium">This budget is below the required minimum. Enter at least {formatMoney(minimumBudget)}.</p>
             )}
           </div>
           <div className="space-y-2">
