@@ -75,7 +75,7 @@ export default function AdminJobTracker({ job, busy = false, onAdvance, onClose 
       <div className="absolute bottom-0 inset-x-0 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto max-w-xl rounded-2xl border border-border bg-card/95 backdrop-blur-md p-3 shadow-xl space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-semibold flex items-center gap-2"><Radio className="w-4 h-4 text-primary" />{showLiveMap ? "Driver's current position" : "Planned journey"}</p>
+            <p className="text-sm font-semibold flex items-center gap-2"><Radio className="w-4 h-4 text-primary" />{showLiveMap ? "Driver's current position" : "Waiting for driver's location"}</p>
             <span className="text-xs text-muted-foreground">{job.driver_location_updated_at ? `Updated ${timeAgo(job.driver_location_updated_at)}` : "Waiting for GPS"}</span>
           </div>
           <p className="text-xs text-muted-foreground">
