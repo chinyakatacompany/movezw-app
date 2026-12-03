@@ -36,7 +36,7 @@ export default function LocationOnOpen() {
         setChecking(false);
       },
       (error) => {
-        watchId.current = null;
+        stopWatching();
         setProblem(locationErrorMessage(error));
         setChecking(false);
       },
