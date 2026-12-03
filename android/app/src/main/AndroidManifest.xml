@@ -64,7 +64,11 @@
          the assigned driver's active delivery. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <!-- Android 13+ (API 33) requires this to show any notification at all,
-         including job-alert push while the app is backgrounded/killed. -->
+    <!-- Android 10+ requires a location foreground-service declaration for reliable
+         active-delivery tracking while the driver uses another app or locks the screen.
+         The Capgo plugin contributes the matching location service component. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- Android 13+ requires this for the persistent tracking notification and job alerts. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 </manifest>
