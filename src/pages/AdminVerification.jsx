@@ -234,15 +234,27 @@ export default function AdminVerification() {
                 </button>
               )}
               {p.verification_status === "approved" && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setUnapproveTarget(p)}
-                  disabled={acting === p.id}
-                  className="w-full mt-3 text-amber-700 border-amber-300 hover:bg-amber-50"
-                >
-                  <X className="w-4 h-4 mr-1.5" /> Unapprove driver
-                </Button>
+                <div className="grid grid-cols-2 gap-2 mt-3">
+                  <Button
+                    asChild
+                    size="sm"
+                    variant="outline"
+                    className="text-primary border-primary/30 hover:bg-primary/5"
+                  >
+                    <Link to={`/admin/verification/${p.user_id}/onboard`}>
+                      <FileText className="w-4 h-4 mr-1.5" /> Update documents
+                    </Link>
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setUnapproveTarget(p)}
+                    disabled={acting === p.id}
+                    className="text-amber-700 border-amber-300 hover:bg-amber-50"
+                  >
+                    <X className="w-4 h-4 mr-1.5" /> Unapprove driver
+                  </Button>
+                </div>
               )}
               {p.verification_note && p.verification_status !== "pending" && (
                 <p className="text-xs text-muted-foreground mt-2 bg-muted/60 rounded-lg px-3 py-2">{p.verification_note}</p>

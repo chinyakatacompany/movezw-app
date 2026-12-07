@@ -46,7 +46,7 @@ function DocField({ label, value, onChange, required }) {
         </div>
         <div className="flex-1 min-w-0">
           {value ? (
-            <p className="text-sm font-medium text-emerald-700">Uploaded ✓</p>
+            <p className="text-sm font-medium text-emerald-700">Uploaded ✓ — tap to replace</p>
           ) : uploading ? (
             <p className="text-sm text-muted-foreground">Uploading...</p>
           ) : (
