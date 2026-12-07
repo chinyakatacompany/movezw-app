@@ -82,7 +82,7 @@ export default function GoogleMapCanvas({ settings, center, zoom = 13, height = 
     if (!ready || !mapRef.current || !center) return;
     if (follow || !coordinates.length) {
       mapRef.current.panTo(center);
-      if (follow) mapRef.current.setZoom(15);
+      if (follow) mapRef.current.setZoom(17);
     }
   }, [ready, center?.lat, center?.lng, follow]);
 
