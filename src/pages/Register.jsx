@@ -214,11 +214,12 @@ export default function Register() {
             <p className="text-[11px] text-muted-foreground">I offer transport</p>
             {accountType === "driver" && <Check className="w-4 h-4 text-primary absolute top-2 right-2" />}
           </button>
-          <button type="button" disabled title="Business accounts are coming soon"
+          <button type="button" disabled title="Fleet management registration will be enabled after fleet account access and permissions are ready"
+            aria-label="Fleet Management — Manage my fleet (coming soon)"
             className="relative rounded-xl border-2 p-3 text-left transition-all border-border opacity-50 cursor-not-allowed">
             <Building2 className="w-5 h-5 mb-1.5 text-muted-foreground" />
-            <p className="text-sm font-semibold">Business</p>
-            <p className="text-[11px] text-muted-foreground">Coming soon</p>
+            <p className="text-sm font-semibold">FLEET MANAGEMENT</p>
+            <p className="text-[11px] text-muted-foreground">Manage my fleet</p>
           </button>
         </div>
       </div>
