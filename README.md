@@ -312,3 +312,24 @@ push can reach it. A drained queue does not prove a device displayed the alert.
 The inbox refreshes through realtime, on resume, and every 15 seconds.
 
 Validation: `node --test supabase/tests/admin-job-notifications.test.mjs`.
+
+
+## Fleet Management local UI preview
+
+The isolated fleet interface preview can be opened without signing in or connecting to
+the fleet database:
+
+1. Check out `feature/fleet-management-registration-entry`.
+2. Install dependencies with `npm ci`.
+3. Start Vite with `npm run dev`.
+4. Open `http://localhost:5173/fleet-demo`.
+
+This route is compiled only in Vite development mode. It uses hard-coded sample
+vehicles, drivers and jobs plus temporary React state. Adding a vehicle or changing
+maintenance status only changes the current browser session; refreshing resets it.
+It does not call Supabase, create Auth users, or write to any database. It is a UI
+prototype, not an end-to-end registration or approval test.
+
+The production database migration for the new `fleet_owner` role is deliberately
+not in the active migrations folder. Reconcile the repository migration baseline
+against the hosted migration ledger before enabling live fleet registration.
