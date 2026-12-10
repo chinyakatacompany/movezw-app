@@ -7,7 +7,7 @@ import AdminPinGate from "@/components/AdminPinGate";
 
 // Restrict each route to its account role. Fleet owners also need an approved
 // business record before entering the fleet portal.
-export default function RoleGuard({ allow, children, requireActiveBusiness = false }) {
+export default function RoleGuard({ allow, children, requireActiveBusiness = false, requireNoBusiness = false }) {
   const { user, authChecked } = useAuth();
   const [hasProfile, setHasProfile] = useState(null);
   const [hasBusiness, setHasBusiness] = useState(null);
@@ -69,6 +69,9 @@ export default function RoleGuard({ allow, children, requireActiveBusiness = fal
 
   if (isFleetOwner) {
     if (!businessChecked) return <LoadingScreen />;
+    if (requireNoBusiness && hasBusiness) {
+      return <Navigate to={hasBusiness.status === "active" ? "/business" : "/business/pending"} replace />;
+    }
     if (!allow.includes("fleet_owner")) {
       const destination = !hasBusiness
         ? "/business/onboarding"
