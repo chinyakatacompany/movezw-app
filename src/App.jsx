@@ -31,6 +31,7 @@ import DriverDashboard from '@/pages/DriverDashboard';
 import DriverOnboarding from '@/pages/DriverOnboarding';
 import BusinessOnboarding from '@/pages/BusinessOnboarding';
 import FleetApprovalStatus from '@/pages/FleetApprovalStatus';
+import FleetManagementDemo from '@/pages/FleetManagementDemo';
 import DriverJobDetail from '@/pages/DriverJobDetail';
 import DriverHistory from '@/pages/DriverHistory';
 import AdminDashboard from '@/pages/AdminDashboard';
@@ -259,7 +260,14 @@ function App() {
           <ScrollToTop />
           <NativeAppBridge />
           <LocationOnOpen />
-          <AuthenticatedApp />
+          {import.meta.env.DEV ? (
+            <Routes>
+              <Route path="/fleet-demo" element={<FleetManagementDemo />} />
+              <Route path="*" element={<AuthenticatedApp />} />
+            </Routes>
+          ) : (
+            <AuthenticatedApp />
+          )}
         </Router>
         <Toaster />
       </QueryClientProvider>
