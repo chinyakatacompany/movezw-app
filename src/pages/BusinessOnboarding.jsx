@@ -17,7 +17,7 @@ export default function BusinessOnboarding() {
     company_name: "",
     industry: "Logistics",
     contact_email: user?.email || "",
-    contact_phone: "",
+    contact_phone: user?.phone || "",
     address: "",
     tax_id: "",
   });
@@ -26,25 +26,49 @@ export default function BusinessOnboarding() {
 
   const submit = async (e) => {
     e.preventDefault();
+    if (!user?.id || user.role !== "fleet_owner") {
+      navigate("/", { replace: true });
+      return;
+    }
+
     setLoading(true);
     try {
+      // A fleet owner must have one application only. Never create a second
+      // business record if an earlier application is already pending/approved.
+      const { data: existing, error: lookupError } = await supabase
+        .from("businesses")
+        .select("id, status")
+        .eq("owner_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(1);
+      if (lookupError) throw lookupError;
+      if (existing?.[0]) {
+        navigate(existing[0].status === "active" ? "/business" : "/business/pending", { replace: true });
+        return;
+      }
+
       const { error } = await supabase.from("businesses").insert({
         owner_id: user.id,
-        company_name: form.company_name,
+        company_name: form.company_name.trim(),
         industry: form.industry,
-        contact_email: form.contact_email,
-        contact_phone: form.contact_phone,
-        address: form.address || undefined,
-        tax_id: form.tax_id || undefined,
-        status: "active",
+        contact_email: form.contact_email.trim(),
+        contact_phone: form.contact_phone.trim() || null,
+        address: form.address.trim() || null,
+        tax_id: form.tax_id.trim() || null,
+        // The database trigger also forces pending status for non-admin
+        // inserts, so changing this client value cannot self-approve an account.
+        status: "pending",
       });
       if (error) throw error;
       sessionStorage.removeItem("movzw_signup_role");
       sessionStorage.removeItem("movzw_signup_user_id");
-      toast({ title: "Business account created", description: "Welcome to MoveZW Business." });
-      navigate("/business");
+      toast({
+        title: "Fleet application submitted",
+        description: "Your details are awaiting MoveZW admin approval.",
+      });
+      navigate("/business/pending", { replace: true });
     } catch (err) {
-      toast({ title: "Could not create business", description: err.message, variant: "destructive" });
+      toast({ title: "Could not submit fleet application", description: err.message, variant: "destructive" });
     } finally {
       setLoading(false);
     }
@@ -62,13 +86,13 @@ export default function BusinessOnboarding() {
               <Building2 className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-xl font-bold tracking-tight">Set up your business</h1>
-              <p className="text-sm text-muted-foreground">Register your company to manage a fleet.</p>
+              <h1 className="text-xl font-bold tracking-tight">Register your fleet</h1>
+              <p className="text-sm text-muted-foreground">Submit your company details for admin review.</p>
             </div>
           </div>
           <form onSubmit={submit} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="cn">Company name</Label>
+              <Label htmlFor="cn">Company / fleet name</Label>
               <Input id="cn" required value={form.company_name} onChange={(e) => set("company_name", e.target.value)} placeholder="Moyo Logistics Pvt Ltd" />
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -79,7 +103,7 @@ export default function BusinessOnboarding() {
                 </select>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="tax">Tax / reg. ID</Label>
+                <Label htmlFor="tax">Tax / registration ID</Label>
                 <Input id="tax" value={form.tax_id} onChange={(e) => set("tax_id", e.target.value)} placeholder="BP-1234" />
               </div>
             </div>
@@ -90,15 +114,18 @@ export default function BusinessOnboarding() {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
                 <Label htmlFor="ph">Phone</Label>
-                <Input id="ph" value={form.contact_phone} onChange={(e) => set("contact_phone", e.target.value)} placeholder="0772 123 456" />
+                <Input id="ph" type="tel" value={form.contact_phone} onChange={(e) => set("contact_phone", e.target.value)} placeholder="0772 123 456" />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="ad">Address</Label>
                 <Input id="ad" value={form.address} onChange={(e) => set("address", e.target.value)} placeholder="Harare" />
               </div>
             </div>
+            <div className="rounded-lg bg-muted p-3 text-xs text-muted-foreground">
+              Your fleet account will remain pending until MoveZW reviews and approves the application.
+            </div>
             <Button type="submit" className="w-full h-12" disabled={loading}>
-              {loading ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Creating…</> : "Create business account"}
+              {loading ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Submitting…</> : "Submit for approval"}
             </Button>
           </form>
         </div>
