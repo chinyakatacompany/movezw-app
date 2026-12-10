@@ -70,7 +70,7 @@ export default function Register() {
     }
     if (hasAccount) {
       setLoading(false);
-      setError(`This phone number is already registered as a ${accountType} account.`);
+      setError(`This phone number is already registered for ${accountType === "fleet_owner" ? "Fleet Management" : accountType}.`);
       return;
     }
 
@@ -79,8 +79,8 @@ export default function Register() {
     // name/phone/role like a normal signup. Temporary while the customer
     // base is still small; trades away password-based account recovery
     // (clearing the browser or switching devices loses this account) for
-    // zero signup friction. Drivers keep full email/password + confirmation
-    // below, unchanged — they're handling cargo and need to be reachable.
+    // zero signup friction. Drivers and fleet owners use email/password
+    // signup and email confirmation below.
     if (accountType === "customer") {
       const { data, error } = await supabase.auth.signInAnonymously({
         options: { data: { full_name: fullName, phone, role: "customer" } },
@@ -113,8 +113,8 @@ export default function Register() {
         // Android app that's https://localhost (Capacitor's WebView
         // origin), not the real site, which would send a confirmation
         // link nobody could open.
-        // The role query opens the Driver tab, while `confirmed=1` lets the
-        // login screen explain that the email was successfully verified.
+        // The role query opens the matching login tab, while `confirmed=1`
+        // lets the login screen explain that the email was successfully verified.
         // Native Android app links preserve both query parameters.
         emailRedirectTo: accountType === "fleet_owner"
           ? FLEET_OWNER_CONFIRMATION_REDIRECT_URL
