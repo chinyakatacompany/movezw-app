@@ -195,7 +195,7 @@ const AuthenticatedApp = () => {
       <Route element={
         <ProtectedRoute unauthenticatedElement={<Navigate to="/login" replace />} />}>
         <Route path="/business/onboarding" element={
-          <RoleGuard allow={["fleet_owner"]}><BusinessOnboarding /></RoleGuard>
+          <RoleGuard allow={["fleet_owner"]} requireNoBusiness><BusinessOnboarding /></RoleGuard>
         } />
         <Route path="/business/pending" element={
           <RoleGuard allow={["fleet_owner"]}><FleetApprovalStatus /></RoleGuard>
