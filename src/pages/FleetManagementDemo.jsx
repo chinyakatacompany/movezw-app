@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import {
   ArrowLeft, Building2, CheckCircle2, CircleAlert, Gauge, Plus,
-  Truck, Users, Wrench, X, Package, MapPin, CalendarClock,
+  Truck, Users, Wrench, X, MapPin, CalendarClock,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
