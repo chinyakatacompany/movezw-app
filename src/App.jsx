@@ -29,6 +29,8 @@ import RequestDetail from '@/pages/RequestDetail';
 import CustomerHistory from '@/pages/CustomerHistory';
 import DriverDashboard from '@/pages/DriverDashboard';
 import DriverOnboarding from '@/pages/DriverOnboarding';
+import BusinessOnboarding from '@/pages/BusinessOnboarding';
+import FleetApprovalStatus from '@/pages/FleetApprovalStatus';
 import DriverJobDetail from '@/pages/DriverJobDetail';
 import DriverHistory from '@/pages/DriverHistory';
 import AdminDashboard from '@/pages/AdminDashboard';
@@ -189,11 +191,20 @@ const AuthenticatedApp = () => {
         </Route>
       </Route>
 
-      {/* Business / Fleet management area — gated off for the testing period */}
+      {/* Fleet Management account setup and approval status */}
       <Route element={
         <ProtectedRoute unauthenticatedElement={<Navigate to="/login" replace />} />}>
-        <Route path="/business/onboarding" element={<ComingSoon title="Business accounts coming soon" subtitle="Fleet management for businesses isn't available yet during testing." />} />
-        <Route path="/business" element={<ComingSoon title="Business accounts coming soon" subtitle="Fleet management for businesses isn't available yet during testing." />} />
+        <Route path="/business/onboarding" element={
+          <RoleGuard allow={["fleet_owner"]}><BusinessOnboarding /></RoleGuard>
+        } />
+        <Route path="/business/pending" element={
+          <RoleGuard allow={["fleet_owner"]}><FleetApprovalStatus /></RoleGuard>
+        } />
+        <Route path="/business" element={
+          <RoleGuard allow={["fleet_owner"]} requireActiveBusiness>
+            <ComingSoon title="Fleet Management" subtitle="Your fleet account is approved. The fleet operations dashboard is being prepared for the next stage." />
+          </RoleGuard>
+        } />
       </Route>
 
       {/* Chat (full-screen, no app shell) */}
