@@ -119,6 +119,11 @@ BEGIN
     -- Never trust a client-supplied status value at account creation.
     NEW.status := 'pending';
   ELSE
+    IF OLD.owner_id IS DISTINCT FROM auth.uid() THEN
+      RAISE EXCEPTION 'You may only update your own fleet application.'
+        USING ERRCODE = '42501';
+    END IF;
+
     IF NEW.owner_id IS DISTINCT FROM OLD.owner_id THEN
       RAISE EXCEPTION 'A fleet application owner cannot be changed.'
         USING ERRCODE = '42501';
