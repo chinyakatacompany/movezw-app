@@ -32,13 +32,13 @@ export default function BusinessLayout() {
     <div className="min-h-screen bg-muted/40 flex flex-col">
       <header className="sticky top-0 z-30 bg-background/80 backdrop-blur-md border-b border-border">
         <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
-          <Link to="/business" className="flex items-center gap-2" aria-label="MoveZW Business">
+          <Link to="/business" className="flex items-center gap-2" aria-label="MoveZW Fleet Management">
             <div className="w-8 h-8 rounded-xl bg-primary flex items-center justify-center shadow-sm">
               <Building2 className="w-5 h-5 text-primary-foreground" />
             </div>
             <div className="leading-none">
               <span className="font-bold text-base tracking-tight text-foreground">MoveZW</span>
-              <span className="ml-1.5 text-[10px] font-bold text-accent">BUSINESS</span>
+              <span className="ml-1.5 text-[10px] font-bold text-accent">FLEET MANAGEMENT</span>
             </div>
           </Link>
           <div className="flex items-center gap-1">
