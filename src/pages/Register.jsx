@@ -246,6 +246,7 @@ export default function Register() {
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className="pl-10 h-12" required />
+                {accountType === "fleet_owner" && <p className="mt-1 text-xs text-muted-foreground">Use a dedicated email for this separate Fleet Management account. You must verify it before fleet access can be reviewed.</p>}
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
