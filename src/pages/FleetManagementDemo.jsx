@@ -44,12 +44,18 @@ function Metric({ label, value, detail, icon: Icon }) {
 
 export default function FleetManagementDemo() {
   const [vehicles, setVehicles] = useState(initialVehicles);
+  const [jobs, setJobs] = useState(sampleJobs);
+  const [activeView, setActiveView] = useState("fleet");
+  const [fleetCommission, setFleetCommission] = useState("8");
+  const [commissionSaved, setCommissionSaved] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ plate: "", type: "Pickup", model: "", capacity: "" });
   const activeCount = vehicles.filter((v) => v.status === "Active").length;
   const maintenanceCount = vehicles.filter((v) => v.status === "Maintenance").length;
   const utilization = vehicles.length ? Math.round((activeCount / vehicles.length) * 100) : 0;
   const nextMaintenance = useMemo(() => vehicles.filter((v) => v.status === "Maintenance" || v.service.includes("12 days")).length, [vehicles]);
+
+  const assignJob = (ref, driver) => setJobs((current) => current.map((job) => job.ref === ref ? { ...job, driver, status: driver === "Pending assignment" ? "Awaiting driver" : "Assigned" } : job));
 
   const addVehicle = (event) => {
     event.preventDefault();
@@ -91,6 +97,10 @@ export default function FleetManagementDemo() {
           <p>This is a local interface preview. It uses temporary browser state only: no Supabase login, production data, or database writes. Refreshing the page resets the sample changes.</p>
         </div>
 
+        <div className="mb-5 flex flex-wrap gap-2">{[["customer","Customer view"],["fleet","Fleet manager view"],["admin","Admin controls"]].map(([key,label]) => <button key={key} onClick={() => setActiveView(key)} className={`rounded-xl px-4 py-2 text-sm font-semibold ${activeView === key ? "bg-blue-950 text-white" : "border border-slate-200 bg-white text-slate-700"}`}>{label}</button>)}</div>
+        {activeView === "customer" && <div className="mb-6 rounded-2xl border border-blue-200 bg-white p-5"><h2 className="font-semibold">Customer account + fleet access</h2><p className="mt-1 text-sm text-slate-600">A customer can keep booking transport and request Fleet Management access on the same MoveZW account. Once approved, they can switch between Customer and Fleet Manager views. This demo simulates the switch; it does not grant a real role.</p><button onClick={() => setActiveView("fleet")} className="mt-4 rounded-xl bg-blue-950 px-4 py-2 text-sm font-semibold text-white">Preview Fleet Manager view</button></div>}
+        {activeView === "admin" && <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-5"><h2 className="font-semibold">Admin · Fleet commission settings</h2><p className="mt-1 text-sm text-slate-500">Set the commission rate applied specifically to fleet-managed jobs. This is separate from independent-driver commission.</p><div className="mt-4 flex flex-wrap items-end gap-3"><label className="text-sm font-medium">Fleet commission (%)<input type="number" min="0" max="100" step="0.1" value={fleetCommission} onChange={(e) => { setFleetCommission(e.target.value); setCommissionSaved(false); }} className="mt-1 block h-11 w-40 rounded-lg border border-slate-300 px-3" /></label><button onClick={() => setCommissionSaved(true)} className="h-11 rounded-xl bg-blue-950 px-4 text-sm font-semibold text-white">Save demo setting</button>{commissionSaved && <span className="text-sm font-semibold text-emerald-700">Saved in local demo only</span>}</div><p className="mt-3 text-xs text-slate-500">Example: on a $185 job, {fleetCommission}% commission = ${(185 * (Number(fleetCommission) || 0) / 100).toFixed(2)}.</p></div>}
+        {activeView === "fleet" && <>
         <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Metric label="Total vehicles" value={vehicles.length} detail="Registered in this demo fleet" icon={Truck} />
           <Metric label="Active vehicles" value={activeCount} detail="Ready for assignments" icon={CheckCircle2} />
@@ -132,8 +142,15 @@ export default function FleetManagementDemo() {
 
         <section className="mt-6 rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-100 p-5"><h2 className="font-semibold">Fleet jobs</h2><p className="text-sm text-slate-500">Illustrative dispatch activity</p></div>
-          <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-5 py-3">Job</th><th className="px-5 py-3">Route</th><th className="px-5 py-3">Cargo</th><th className="px-5 py-3">Driver</th><th className="px-5 py-3">Status</th><th className="px-5 py-3">Value</th></tr></thead><tbody className="divide-y divide-slate-100">{sampleJobs.map((job) => <tr key={job.ref}><td className="px-5 py-4 font-semibold">{job.ref}</td><td className="px-5 py-4"><span className="inline-flex items-center gap-1.5"><MapPin size={14} className="text-slate-400" />{job.route}</span></td><td className="px-5 py-4">{job.cargo}</td><td className="px-5 py-4">{job.driver}</td><td className="px-5 py-4"><span className={`rounded-full px-2 py-1 text-xs font-semibold ${badgeClass(job.status)}`}>{job.status}</span></td><td className="px-5 py-4 font-semibold">{job.amount}</td></tr>)}</tbody></table></div>
+          <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-5 py-3">Job</th><th className="px-5 py-3">Route</th><th className="px-5 py-3">Cargo</th><th className="px-5 py-3">Driver</th><th className="px-5 py-3">Status</th><th className="px-5 py-3">Value</th></tr></thead><tbody className="divide-y divide-slate-100">{jobs.map((job) => <tr key={job.ref}><td className="px-5 py-4 font-semibold">{job.ref}</td><td className="px-5 py-4"><span className="inline-flex items-center gap-1.5"><MapPin size={14} className="text-slate-400" />{job.route}</span></td><td className="px-5 py-4">{job.cargo}</td><td className="px-5 py-4">{job.status === "Completed" ? job.driver : <select aria-label={`Assign driver for ${job.ref}`} value={job.driver} onChange={(e) => assignJob(job.ref, e.target.value)} className="max-w-44 rounded-lg border border-slate-300 px-2 py-1.5"><option>Pending assignment</option>{sampleDrivers.map((d) => <option key={d.name}>{d.name}</option>)}</select>}</td><td className="px-5 py-4"><span className={`rounded-full px-2 py-1 text-xs font-semibold ${badgeClass(job.status)}`}>{job.status}</span></td><td className="px-5 py-4 font-semibold">{job.amount}</td></tr>)}</tbody></table></div>
         </section>
+
+        <section className="mt-6 grid gap-6 lg:grid-cols-2">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="font-semibold">Driver location tracking</h2><p className="text-sm text-slate-500">Sample last-reported locations · live GPS is not connected in this prototype</p><div className="mt-4 space-y-3">{[{name:"Tawanda Moyo",place:"Samora Machel Ave, Harare",updated:"Updated 2 min ago",state:"Online"},{name:"Rudo Ncube",place:"Mutare Road, Marondera",updated:"Updated 1 min ago",state:"On delivery"},{name:"Farai Dube",place:"Last seen: Mbare, Harare",updated:"Updated 48 min ago",state:"Offline"}].map((d)=><div key={d.name} className="rounded-xl bg-slate-50 p-3"><div className="flex items-center justify-between"><p className="font-semibold text-sm">{d.name}</p><span className="text-xs font-semibold text-blue-800">{d.state}</span></div><p className="mt-1 text-sm text-slate-600"><MapPin className="mr-1 inline" size={13}/>{d.place}</p><p className="text-xs text-slate-400">{d.updated}</p></div>)}</div></div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="font-semibold">Fleet commission & earnings</h2><p className="text-sm text-slate-500">Illustrative calculations using the admin fleet rate</p><div className="mt-4 grid grid-cols-2 gap-3"><div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">Fleet job value</p><p className="mt-1 text-2xl font-bold">$342.00</p></div><div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">Commission ({fleetCommission}%)</p><p className="mt-1 text-2xl font-bold">${(342*(Number(fleetCommission)||0)/100).toFixed(2)}</p></div></div><p className="mt-3 text-sm text-slate-600">Estimated fleet net: <strong>${(342-(342*(Number(fleetCommission)||0)/100)).toFixed(2)}</strong></p><p className="mt-1 text-xs text-slate-400">Final commission accounting must be calculated and enforced by the server when connected.</p></div>
+        </section>
+        </>}
+
         <p className="mt-5 text-center text-xs text-slate-400">MoveZW Fleet Management · Development preview · No live operations are connected</p>
       </div>
 
