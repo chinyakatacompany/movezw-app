@@ -109,7 +109,8 @@ export default function BusinessOnboarding() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="em">Contact email</Label>
-              <Input id="em" type="email" value={form.contact_email} onChange={(e) => set("contact_email", e.target.value)} required />
+              <Input id="em" type="email" value={form.contact_email} disabled required />
+              <p className="text-xs text-muted-foreground">This is the verified email used to register this separate Fleet Management account and will be used for fleet communications.</p>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
