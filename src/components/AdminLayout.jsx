@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Outlet, useLocation, Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/lib/AuthContext";
-import { Truck, LayoutDashboard, Users, BadgeCheck, Package, BarChart3, TrendingUp, Wallet, Menu, X, LogOut, FileText, MessageCircle, Phone, AlertTriangle, Bell, Filter } from "lucide-react";
+import { Truck, LayoutDashboard, Users, BadgeCheck, Package, BarChart3, TrendingUp, Wallet, Menu, X, LogOut, FileText, MessageCircle, Phone, AlertTriangle, Bell, Filter, Building2, CreditCard } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/api/supabaseClient";
 import ConfirmDialog from "@/components/shared/ConfirmDialog";
@@ -13,6 +13,8 @@ const nav = [
   { to: "/admin/issues", label: "Issues", icon: AlertTriangle },
   { to: "/admin/analytics", label: "Analytics", icon: TrendingUp },
   { to: "/admin/verification", label: "Driver Verification", icon: BadgeCheck },
+  { to: "/admin/fleet-applications", label: "Fleet Applications", icon: Building2 },
+  { to: "/admin/fleet-subscriptions", label: "Fleet Subscriptions", icon: CreditCard },
   { to: "/admin/users", label: "User Management", icon: Users },
   { to: "/admin/jobs", label: "Job Management", icon: Package },
   { to: "/admin/trucks", label: "Truck Management", icon: Truck },

@@ -38,6 +38,8 @@ function Modal({ open, onClose, title, children }) {
 function VehicleBadge({ status }) {
   const map = {
     active: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    invited: "bg-blue-50 text-blue-700 border-blue-200",
+    inactive: "bg-muted text-muted-foreground border-border",
     in_maintenance: "bg-amber-50 text-amber-700 border-amber-200",
     retired: "bg-muted text-muted-foreground border-border",
   };
@@ -59,30 +61,20 @@ export default function BusinessDashboard() {
   const [showAddDriver, setShowAddDriver] = useState(false);
   const [saving, setSaving] = useState(false);
   const [vForm, setVForm] = useState({ vehicle_type: "Pickup", plate_number: "", model: "", capacity_kg: "" });
-  const [dForm, setDForm] = useState({ full_name: "", phone: "", vehicle_type: "Pickup", location_area: "" });
+  const [dForm, setDForm] = useState({ full_name: "", phone: "", invite_email: "", vehicle_type: "Pickup", location_area: "" });
 
   const loadAll = async (bizId) => {
     const [{ data: d, error: dErr }, { data: v, error: vErr }] = await Promise.all([
-      supabase.from("driver_profiles").select("*").eq("business_id", bizId).order("created_at", { ascending: false }).limit(200),
+      supabase.from("fleet_driver_roster").select("*").eq("business_id", bizId).order("created_at", { ascending: false }).limit(200),
       supabase.from("fleet_vehicles").select("*").eq("business_id", bizId).order("created_at", { ascending: false }).limit(200),
     ]);
-    if (dErr) console.error("Failed to load drivers:", dErr);
-    if (vErr) console.error("Failed to load vehicles:", vErr);
+    if (dErr) throw dErr;
+    if (vErr) throw vErr;
     setDrivers(d || []);
     setVehicles(v || []);
-    const driverUserIds = (d || []).map((x) => x.user_id).filter(Boolean);
-    if (driverUserIds.length) {
-      const { data: j, error: jErr } = await supabase
-        .from("transport_requests")
-        .select("*")
-        .in("accepted_driver_id", driverUserIds)
-        .order("created_at", { ascending: false })
-        .limit(100);
-      if (jErr) console.error("Failed to load fleet jobs:", jErr);
-      setJobs(j || []);
-    } else {
-      setJobs([]);
-    }
+    const { data: j, error: jErr } = await supabase.rpc("fleet_business_jobs", { p_business_id: bizId });
+    if (jErr) throw jErr;
+    setJobs(j || []);
   };
 
   useEffect(() => {
@@ -161,30 +153,28 @@ export default function BusinessDashboard() {
 
   const addDriver = async (e) => {
     e.preventDefault();
-    if (!dForm.full_name) return;
+    if (!dForm.full_name || !dForm.invite_email) return;
     setSaving(true);
     try {
       const { data: created, error } = await supabase
-        .from("driver_profiles")
+        .from("fleet_driver_roster")
         .insert({
-          // Roster drivers who haven't signed up yet don't have a real auth
-          // account; a random placeholder id keeps the column's uuid type happy
-          // and will simply never match a real accepted_driver_id on a job.
-          user_id: crypto.randomUUID(),
           business_id: business.id,
+          owner_id: user.id,
           full_name: dForm.full_name,
           phone: dForm.phone || undefined,
+          invite_email: dForm.invite_email.trim().toLowerCase(),
           vehicle_type: dForm.vehicle_type,
           location_area: dForm.location_area || undefined,
-          verification_status: "pending",
+          status: "invited",
         })
         .select()
         .single();
       if (error) throw error;
       setDrivers((p) => [created, ...p]);
       setShowAddDriver(false);
-      setDForm({ full_name: "", phone: "", vehicle_type: "Pickup", location_area: "" });
-      toast({ title: "Driver added to roster", description: "They'll appear once verified by admin." });
+      setDForm({ full_name: "", phone: "", invite_email: "", vehicle_type: "Pickup", location_area: "" });
+      toast({ title: "Driver invitation recorded", description: "They can join by signing up with this email address." });
     } catch (err) {
       toast({ title: "Could not add driver", description: err.message, variant: "destructive" });
     } finally {
@@ -192,13 +182,13 @@ export default function BusinessDashboard() {
     }
   };
 
-  const assignDriver = async (vehicle, driverProfileId) => {
-    const drv = drivers.find((d) => d.id === driverProfileId);
+  const assignDriver = async (vehicle, rosterDriverId) => {
+    const drv = drivers.find((d) => d.id === rosterDriverId);
     try {
       const { data: updated, error } = await supabase
         .from("fleet_vehicles")
         .update({
-          assigned_driver_profile_id: driverProfileId || null,
+          assigned_driver_id: rosterDriverId || null,
           assigned_driver_name: drv?.full_name || null,
         })
         .eq("id", vehicle.id)
@@ -235,7 +225,7 @@ export default function BusinessDashboard() {
   if (loading) {
     return (
       <div className="p-4 sm:p-6 max-w-6xl mx-auto">
-        <PageHeader title="Fleet Dashboard" subtitle="Loading your business…" icon={Building2} />
+        <PageHeader title="Fleet Dashboard" subtitle="Loading your fleet…" icon={Building2} />
         <LoadingScreen label="Loading fleet data…" />
       </div>
     );
@@ -243,7 +233,7 @@ export default function BusinessDashboard() {
   if (error) {
     return (
       <div className="p-4 sm:p-6 max-w-6xl mx-auto">
-        <ErrorState message="We couldn't load your business data. Please try again." onRetry={() => window.location.reload()} />
+        <ErrorState message="We couldn't load your fleet data. Please try again." onRetry={() => window.location.reload()} />
       </div>
     );
   }
@@ -254,9 +244,9 @@ export default function BusinessDashboard() {
           <div className="w-16 h-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto mb-4">
             <Building2 className="w-8 h-8" />
           </div>
-          <h2 className="text-lg font-semibold">No business account yet</h2>
+          <h2 className="text-lg font-semibold">No Fleet Management account yet</h2>
           <p className="text-sm text-muted-foreground mt-1 mb-5 max-w-sm mx-auto">Register your company to manage drivers, vehicles, and deliveries from one dashboard.</p>
-          <Link to="/business/onboarding"><Button className="h-11 px-6">Set up business account</Button></Link>
+          <Link to="/business/onboarding"><Button className="h-11 px-6">Register your fleet</Button></Link>
         </div>
       </div>
     );
@@ -274,12 +264,12 @@ export default function BusinessDashboard() {
       key: "assigned_driver_name", header: "Driver",
       render: (v) => (
         <select
-          value={v.assigned_driver_profile_id || ""}
+          value={v.assigned_driver_id || ""}
           onChange={(e) => assignDriver(v, e.target.value)}
           className="h-8 rounded-lg border border-input bg-transparent px-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-w-[140px]"
         >
-          <option value="">{v.assigned_driver_name || "Unassigned"}</option>
-          {drivers.map((d) => <option key={d.id} value={d.id}>{d.full_name}</option>)}
+          <option value="">Unassigned</option>
+          {drivers.filter((d) => d.status === "active" && d.linked_user_id).map((d) => <option key={d.id} value={d.id}>{d.full_name}</option>)}
         </select>
       ),
     },
@@ -298,9 +288,9 @@ export default function BusinessDashboard() {
     { key: "full_name", header: "Name", sortable: true, render: (d) => <span className="font-medium">{d.full_name}</span> },
     { key: "phone", header: "Phone", render: (d) => d.phone || "—" },
     { key: "vehicle_type", header: "Vehicle", render: (d) => <span className="inline-flex items-center gap-1"><span>{VEHICLE_ICONS[d.vehicle_type]}</span>{d.vehicle_type}</span> },
-    { key: "rating_avg", header: "Rating", sortable: true, render: (d) => d.rating_avg ? d.rating_avg.toFixed(1) : "—" },
-    { key: "completed_jobs", header: "Jobs", sortable: true },
-    { key: "verification_status", header: "Status", render: (d) => <VehicleBadge status={d.verification_status} /> },
+    { key: "invite_email", header: "Invite email", render: (d) => d.invite_email || "—" },
+    { key: "status", header: "Roster status", render: (d) => <VehicleBadge status={d.status} /> },
+    { key: "linked_user_id", header: "MoveZW account", render: (d) => d.linked_user_id ? "Linked" : "Awaiting sign-up" },
   ];
 
   const deliveryColumns = [
@@ -316,9 +306,9 @@ export default function BusinessDashboard() {
     <div className="p-4 sm:p-6 max-w-6xl mx-auto space-y-6">
       <PageHeader
         title={business.company_name}
-        subtitle={`${business.industry} · Fleet management dashboard`}
+        subtitle={`${business.industry} · Fleet Management dashboard`}
         icon={Building2}
-        actions={<Link to="/business/onboarding"><Button variant="outline" size="sm">Company settings</Button></Link>}
+        actions={<div className="flex flex-wrap gap-2"><Link to="/business/jobs"><Button size="sm">Find open jobs</Button></Link><Link to="/business/expenses"><Button size="sm" variant="outline">Expenses</Button></Link><Link to="/business/wallet"><Button size="sm" variant="outline">Subscription wallet</Button></Link><Link to="/business/onboarding"><Button variant="outline" size="sm">Company settings</Button></Link></div>}
       />
 
       {/* KPIs */}
@@ -328,7 +318,7 @@ export default function BusinessDashboard() {
         <KPICard icon={Gauge} label="Fleet utilization" value={`${utilization}%`} tone="accent" sub={`${activeVehicles} of ${vehicles.length} active`} />
         <KPICard icon={DollarSign} label="Earnings" value={formatMoney(earnings)} tone="emerald" sub="completed deliveries" />
         <KPICard icon={Truck} label="Vehicles" value={vehicles.length} tone="primary" sub={`${maintenanceSoon.length} need service`} />
-        <KPICard icon={Users} label="Drivers" value={drivers.length} tone="accent" sub={`${drivers.filter((d) => d.verification_status === "approved").length} verified`} />
+        <KPICard icon={Users} label="Drivers" value={drivers.length} tone="accent" sub={`${drivers.filter((d) => d.status === "active" && d.linked_user_id).length} linked`} />
       </div>
 
       {/* Analytics */}
@@ -405,16 +395,16 @@ export default function BusinessDashboard() {
       {/* Drivers */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold">Drivers & employees</h2>
+          <h2 className="text-base font-semibold">Fleet driver roster</h2>
           <Button size="sm" variant="outline" onClick={() => setShowAddDriver(true)}><Plus className="w-4 h-4" /> Add driver</Button>
         </div>
         <DataTable
           columns={driverColumns}
           data={drivers}
           loading={false}
-          searchKeys={["full_name", "phone", "vehicle_type", "location_area"]}
+          searchKeys={["full_name", "phone", "invite_email", "vehicle_type", "location_area"]}
           emptyTitle="No drivers in your fleet"
-          emptySubtitle="Add drivers to your roster, or have them join via driver onboarding."
+          emptySubtitle="Add a driver's email to create an invitation. No driver account is created until they sign up."
           emptyIcon={Users}
         />
       </div>
@@ -457,6 +447,7 @@ export default function BusinessDashboard() {
       <Modal open={showAddDriver} onClose={() => setShowAddDriver(false)} title="Add driver">
         <form onSubmit={addDriver} className="space-y-3">
           <div className="space-y-2"><Label>Full name</Label><Input required value={dForm.full_name} onChange={(e) => setDForm((f) => ({ ...f, full_name: e.target.value }))} placeholder="Tendai Moyo" /></div>
+          <div className="space-y-2"><Label>Driver email</Label><Input required type="email" value={dForm.invite_email} onChange={(e) => setDForm((f) => ({ ...f, invite_email: e.target.value }))} placeholder="driver@example.com" /><p className="text-xs text-muted-foreground">The driver is linked only after signing up with this email and being approved as a driver.</p></div>
           <div className="space-y-2"><Label>Phone</Label><Input value={dForm.phone} onChange={(e) => setDForm((f) => ({ ...f, phone: e.target.value }))} placeholder="0772 123 456" /></div>
           <div className="space-y-2">
             <Label>Vehicle type</Label>

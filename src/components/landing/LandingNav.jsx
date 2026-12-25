@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Truck, Menu, X } from "lucide-react";
+import { Truck, Menu, X, Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import PwaInstallButton from "@/components/PwaInstallButton";
 
@@ -56,6 +56,9 @@ export default function LandingNav() {
           <Link to="/register">
             <Button size="sm">Get started</Button>
           </Link>
+          <Link to="/register?role=fleet_owner">
+            <Button size="sm" variant="outline"><Building2 className="mr-1.5 h-4 w-4" />Manage Fleet</Button>
+          </Link>
         </div>
 
         <div className="flex items-center gap-1 md:hidden">
@@ -92,6 +95,9 @@ export default function LandingNav() {
               Install MoveZW app
             </PwaInstallButton>
             <div className="pt-3">
+              <Link to="/register?role=fleet_owner" onClick={() => setOpen(false)}>
+                <Button variant="outline" className="mb-2 w-full"><Building2 className="mr-2 h-4 w-4" />Manage Fleet</Button>
+              </Link>
               <Link to="/register" onClick={() => setOpen(false)}>
                 <Button className="w-full">Get started</Button>
               </Link>

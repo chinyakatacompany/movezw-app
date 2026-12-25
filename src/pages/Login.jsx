@@ -4,16 +4,16 @@ import { supabase } from "@/api/supabaseClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Mail, Lock, Loader2, User, Phone, ShoppingBag, Truck, Check, Eye, EyeOff } from "lucide-react";
+import { Mail, Lock, Loader2, User, Phone, ShoppingBag, Truck, Building2, Check, Eye, EyeOff } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
 import { cn, getErrorMessage } from "@/lib/utils";
 import { useDocumentMeta } from "@/lib/useDocumentMeta";
 
 const LOGIN_ROLE_STORAGE_KEY = "movezw_login_role";
-const isLoginRole = (value) => value === "customer" || value === "driver";
+const isLoginRole = (value) => ["customer", "driver", "fleet_owner"].includes(value);
 
 export default function Login() {
-  useDocumentMeta("Log In | MoveZW", "Log in to your MoveZW account to book transport or manage your driver profile.");
+  useDocumentMeta("Log In | MoveZW", "Log in to your MoveZW account to book transport, drive, or manage your fleet.");
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const emailConfirmed = searchParams.get("confirmed") === "1";
@@ -99,7 +99,7 @@ export default function Login() {
 
   return (
     <AuthLayout
-      icon={accountType === "driver" ? Truck : ShoppingBag}
+      icon={accountType === "driver" ? Truck : accountType === "fleet_owner" ? Building2 : ShoppingBag}
       title="Welcome back"
       subtitle="Log in to your account"
       showInstall
@@ -113,7 +113,7 @@ export default function Login() {
       }
     >
       <div className="mb-5">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-3">
           <button type="button" onClick={() => selectAccountType("customer")}
             aria-pressed={accountType === "customer"}
             className={cn("relative rounded-xl border-2 p-3 text-left transition-all",
@@ -130,6 +130,14 @@ export default function Login() {
             <p className="text-sm font-semibold">Driver</p>
             {accountType === "driver" && <Check className="w-4 h-4 text-primary absolute top-2 right-2" />}
           </button>
+          <button type="button" onClick={() => selectAccountType("fleet_owner")}
+            aria-pressed={accountType === "fleet_owner"}
+            className={cn("relative rounded-xl border-2 p-3 text-left transition-all",
+              accountType === "fleet_owner" ? "border-primary bg-primary/5 ring-2 ring-primary/20" : "border-border hover:border-primary/40")}>
+            <Building2 className={cn("w-5 h-5 mb-1.5", accountType === "fleet_owner" ? "text-primary" : "text-muted-foreground")} />
+            <p className="text-sm font-semibold">Fleet Management</p>
+            {accountType === "fleet_owner" && <Check className="w-4 h-4 text-primary absolute top-2 right-2" />}
+          </button>
         </div>
       </div>
 
@@ -139,13 +147,13 @@ export default function Login() {
         </div>
       )}
 
-      {emailConfirmed && accountType === "driver" && (
+      {emailConfirmed && accountType !== "customer" && (
         <div
           className="mb-4 flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"
           role="status"
         >
           <Check className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Your email has been confirmed. Log in to your driver account.</span>
+          <span>{`Your email has been confirmed. Log in to your ${accountType === "fleet_owner" ? "Fleet Management" : "driver"} account.`}</span>
         </div>
       )}
 

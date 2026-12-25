@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Truck, Download, Share, Smartphone, X } from "lucide-react";
+import { ArrowRight, Truck, Building2, Download, Share, Smartphone, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import LandingNav from "@/components/landing/LandingNav";
 import Hero from "@/components/landing/Hero";
@@ -134,6 +134,16 @@ export default function Landing() {
                 >
                   <Truck className="w-4 h-4" />
                   Become a Driver
+                </Button>
+              </Link>
+              <Link to="/register?role=fleet_owner">
+                <Button
+                  size="lg"
+                  variant="outline"
+                  className="w-full sm:w-auto h-12 px-7 text-base bg-transparent border-primary-foreground/40 text-primary-foreground hover:bg-primary-foreground/10"
+                >
+                  <Building2 className="w-4 h-4" />
+                  Manage Fleet
                 </Button>
               </Link>
             </div>

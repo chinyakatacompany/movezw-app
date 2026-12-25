@@ -18,10 +18,10 @@ export default function RoleHome() {
       try {
         const [{ data: profiles, error: profileErr }, { data: businesses, error: businessErr }] = await Promise.all([
           supabase.from("driver_profiles").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(1),
-          supabase.from("businesses").select("*").eq("owner_id", user.id).order("created_at", { ascending: false }).limit(1),
+          supabase.from("businesses").select("id, status, created_at").eq("owner_id", user.id).order("created_at", { ascending: false }).limit(1),
         ]);
         if (profileErr) console.error("Failed to load driver profile:", profileErr);
-        if (businessErr) console.error("Failed to load business account:", businessErr);
+        if (businessErr) console.error("Failed to load fleet application:", businessErr);
         if (!active) return;
         setProfile(profiles?.[0] || null);
         setBusiness(businesses?.[0] || null);
@@ -30,24 +30,22 @@ export default function RoleHome() {
     }
     if (authChecked) check();
     return () => { active = false; };
-  }, [user?.id, authChecked]);
+  }, [user?.id, user?.role, authChecked]);
 
-  if (!authChecked || checking) {
-    return <LoadingScreen />;
-  }
-
+  if (!authChecked || checking) return <LoadingScreen />;
   if (!user) return <Navigate to="/login" replace />;
-
   if (user.role === "admin") return <Navigate to="/admin" replace />;
 
-  // Only trust the hint if it's tagged for this exact account — see
-  // RoleGuard.jsx for why (sessionStorage isn't cleared on logout).
+  if (user.role === "fleet_owner") {
+    if (!business) return <Navigate to="/business/onboarding" replace />;
+    if (business.status === "active") return <Navigate to="/business" replace />;
+    return <Navigate to="/business/pending" replace />;
+  }
+
+  // Only trust the driver hint when it is tagged to this exact Auth account.
   const signupRole = sessionStorage.getItem("movzw_signup_user_id") === user.id
     ? sessionStorage.getItem("movzw_signup_role")
     : null;
-
-  if (business) return <Navigate to="/business" replace />;
-  if (signupRole === "business") return <Navigate to="/business/onboarding" replace />;
 
   if (profile) return <Navigate to="/driver" replace />;
   if (user.role === "driver" || signupRole === "driver") return <Navigate to="/driver/onboarding" replace />;

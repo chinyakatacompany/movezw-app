@@ -312,3 +312,39 @@ push can reach it. A drained queue does not prove a device displayed the alert.
 The inbox refreshes through realtime, on resume, and every 15 seconds.
 
 Validation: `node --test supabase/tests/admin-job-notifications.test.mjs`.
+
+
+## Fleet Management local UI preview
+
+Start the standalone local fleet test without signing in, setting up `.env.local`,
+or connecting to MoveZW-v2:
+
+1. Check out `feature/fleet-management-registration-entry`.
+2. Install dependencies with `npm ci`.
+3. Run `npm run dev:fleet-demo`.
+4. Open the local URL printed by Vite, then go to `/fleet-demo`.
+
+This command forces a demo-only mode and uses placeholder Supabase settings. The
+app bypasses authentication and opens the real MoveZW landing and registration
+screens plus a sample fleet dashboard. No Base44 or Supabase requests are sent.
+The fleet dashboard uses sample data; changes are temporary and reset when you
+refresh. Account creation is disabled in this mode. Check the no-Base44/no-
+Supabase boundary with `npm run test:fleet-demo`.
+
+This is a safe UI test, not an end-to-end test of real registration, approvals,
+uploads, or job offers. To test those real workflows, use a separate staging
+Supabase project with the reviewed fleet schema; do not point this test at the
+production project.
+
+The production database migration for the new `fleet_owner` role is deliberately
+not in the active migrations folder. Reconcile the repository migration baseline
+against the hosted migration ledger before enabling live fleet registration.
+
+### Fleet database logic checks
+
+Run `npm run test:fleet-db` to exercise the Fleet Management SQL drafts in an
+isolated PGlite database. The test supplies a small Supabase-like auth and
+storage schema and uses sample records only. It checks fleet-owner registration
+and approval, verified driver linking, fleet job offers, top-ups, and subscription
+charges. It does not connect to MoveZW-v2 or replace an end-to-end staging test;
+the hosted migration history must still be reconciled before any deployment.

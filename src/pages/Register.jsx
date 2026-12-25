@@ -10,9 +10,10 @@ import AuthLayout from "@/components/AuthLayout";
 import { cn, getErrorMessage } from "@/lib/utils";
 import { toast } from "@/components/ui/use-toast";
 import { useDocumentMeta } from "@/lib/useDocumentMeta";
-import { DRIVER_CONFIRMATION_REDIRECT_URL } from "@/lib/authRedirects";
+import { DRIVER_CONFIRMATION_REDIRECT_URL, FLEET_OWNER_CONFIRMATION_REDIRECT_URL } from "@/lib/authRedirects";
 
 export default function Register() {
+  const localPreview = import.meta.env.DEV && import.meta.env.VITE_FLEET_DEMO_ONLY === "true";
   useDocumentMeta("Sign Up | MoveZW", "Create a free MoveZW account to book verified transport or start earning as a driver in Zimbabwe.");
   const navigate = useNavigate();
   const location = useLocation();
@@ -21,7 +22,9 @@ export default function Register() {
   // "Become a Driver" / "Book Transport" land pre-selected instead of
   // requiring a second click.
   const roleParam = searchParams.get("role");
-  const [accountType, setAccountType] = useState(roleParam === "driver" ? "driver" : "customer");
+  const [accountType, setAccountType] = useState(
+    roleParam === "driver" || roleParam === "fleet_owner" ? roleParam : "customer"
+  );
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -43,7 +46,7 @@ export default function Register() {
       return;
     }
 
-    if (accountType === "driver") {
+    if (accountType !== "customer") {
       if (password !== confirmPassword) {
         setError("Passwords do not match");
         return;
@@ -54,10 +57,8 @@ export default function Register() {
       }
     }
 
-    // Caps each phone number at one customer account and one driver
-    // account — someone can legitimately have both (they use the app both
-    // ways), but not two of the same. Checked server-side (fn_phone_has_account)
-    // since profiles RLS blocks looking up anyone else's row from the client.
+    // Cap each phone number at one account per role. The server-side RPC
+    // checks profiles without exposing other users' records through RLS.
     setLoading(true);
     const { data: hasAccount, error: checkErr } = await supabase.rpc("fn_phone_has_account", {
       p_phone: phone,
@@ -70,7 +71,7 @@ export default function Register() {
     }
     if (hasAccount) {
       setLoading(false);
-      setError(`This phone number is already registered as a ${accountType} account.`);
+      setError(`This phone number is already registered for ${accountType === "fleet_owner" ? "Fleet Management" : accountType}.`);
       return;
     }
 
@@ -79,8 +80,8 @@ export default function Register() {
     // name/phone/role like a normal signup. Temporary while the customer
     // base is still small; trades away password-based account recovery
     // (clearing the browser or switching devices loses this account) for
-    // zero signup friction. Drivers keep full email/password + confirmation
-    // below, unchanged — they're handling cargo and need to be reachable.
+    // zero signup friction. Drivers and fleet owners use email/password
+    // signup and email confirmation below.
     if (accountType === "customer") {
       const { data, error } = await supabase.auth.signInAnonymously({
         options: { data: { full_name: fullName, phone, role: "customer" } },
@@ -108,15 +109,17 @@ export default function Register() {
       // email confirmation reliably, since that link is often opened in a
       // different tab/app.
       options: {
-        data: { full_name: fullName, phone, role: "driver" },
+        data: { full_name: fullName, phone, role: accountType },
         // Hardcoded, not window.location.origin — inside the native
         // Android app that's https://localhost (Capacitor's WebView
         // origin), not the real site, which would send a confirmation
         // link nobody could open.
-        // The role query opens the Driver tab, while `confirmed=1` lets the
-        // login screen explain that the email was successfully verified.
+        // The role query opens the matching login tab, while `confirmed=1`
+        // lets the login screen explain that the email was successfully verified.
         // Native Android app links preserve both query parameters.
-        emailRedirectTo: DRIVER_CONFIRMATION_REDIRECT_URL,
+        emailRedirectTo: accountType === "fleet_owner"
+          ? FLEET_OWNER_CONFIRMATION_REDIRECT_URL
+          : DRIVER_CONFIRMATION_REDIRECT_URL,
       },
     });
     setLoading(false);
@@ -129,7 +132,7 @@ export default function Register() {
     // registered; an empty identities list distinguishes that response from
     // a newly created account without exposing any account details.
     if (!data?.user?.id) {
-      setError("We could not create your driver account. Please try again.");
+      setError("We could not create your account. Please try again.");
       return;
     }
     if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
@@ -139,7 +142,7 @@ export default function Register() {
     // Tagged with the exact account it belongs to so a stale flag from an
     // earlier signup in this same browser tab can never be misread as
     // belonging to a different account that logs in later — see AuthContext.jsx.
-    sessionStorage.setItem("movzw_signup_role", "driver");
+    sessionStorage.setItem("movzw_signup_role", accountType);
     sessionStorage.setItem("movzw_signup_user_id", data.user.id);
     sessionStorage.setItem("movzw_signup_phone", phone);
     sessionStorage.setItem("movzw_signup_terms_accepted", "1");
@@ -174,9 +177,9 @@ export default function Register() {
             type="button"
             variant="outline"
             className="w-full h-12 font-medium"
-            onClick={() => navigate("/login?role=driver")}
+            onClick={() => navigate(`/login?role=${accountType}`)}
           >
-            Back to driver login
+            Back to {accountType === "fleet_owner" ? "Fleet Management" : "driver"} login
           </Button>
         </div>
       </AuthLayout>
@@ -214,16 +217,20 @@ export default function Register() {
             <p className="text-[11px] text-muted-foreground">I offer transport</p>
             {accountType === "driver" && <Check className="w-4 h-4 text-primary absolute top-2 right-2" />}
           </button>
-          <button type="button" disabled title="Business accounts are coming soon"
-            className="relative rounded-xl border-2 p-3 text-left transition-all border-border opacity-50 cursor-not-allowed">
-            <Building2 className="w-5 h-5 mb-1.5 text-muted-foreground" />
-            <p className="text-sm font-semibold">Business</p>
-            <p className="text-[11px] text-muted-foreground">Coming soon</p>
+          <button type="button" onClick={() => setAccountType("fleet_owner")}
+            aria-pressed={accountType === "fleet_owner"}
+            className={cn("relative rounded-xl border-2 p-3 text-left transition-all",
+              accountType === "fleet_owner" ? "border-primary bg-primary/5 ring-2 ring-primary/20" : "border-border hover:border-primary/40")}>
+            <Building2 className={cn("w-5 h-5 mb-1.5", accountType === "fleet_owner" ? "text-primary" : "text-muted-foreground")} />
+            <p className="text-sm font-semibold">Fleet Management</p>
+            <p className="text-[11px] text-muted-foreground">Manage my fleet</p>
+            {accountType === "fleet_owner" && <Check className="w-4 h-4 text-primary absolute top-2 right-2" />}
           </button>
         </div>
       </div>
 
       {error && <div className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">{error}</div>}
+      {localPreview && <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Local preview only. Account creation is disabled; no data will be saved.</div>}
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">
@@ -234,13 +241,14 @@ export default function Register() {
           <Label htmlFor="phone">Phone number</Label>
           <Input id="phone" type="tel" placeholder="0772 123 456" value={phone} onChange={(e) => setPhone(e.target.value)} className="h-12" required />
         </div>
-        {accountType === "driver" && (
+        {accountType !== "customer" && (
           <>
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className="pl-10 h-12" required />
+                {accountType === "fleet_owner" && <p className="mt-1 text-xs text-muted-foreground">Use a dedicated email for this separate Fleet Management account. You must verify it before fleet access can be reviewed.</p>}
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -275,8 +283,8 @@ export default function Register() {
             </Link>
           </span>
         </label>
-        <Button type="submit" className="w-full h-12 font-medium" disabled={loading || !agreedToTerms}>
-          {loading ? (<><Loader2 className="w-4 h-4 mr-2 animate-spin" />Creating account...</>) : "Create account"}
+        <Button type="submit" className="w-full h-12 font-medium" disabled={localPreview || loading || !agreedToTerms}>
+          {localPreview ? "Local preview only" : loading ? (<><Loader2 className="w-4 h-4 mr-2 animate-spin" />Creating account...</>) : "Create account"}
         </Button>
       </form>
     </AuthLayout>

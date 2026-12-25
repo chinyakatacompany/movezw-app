@@ -5,6 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
+    "dev:fleet-demo": "node scripts/dev-fleet-demo.mjs",
+    "test:fleet-demo": "node --test src/lib/fleetLocalDemo.test.mjs",
+    "test:fleet-db": "node --test supabase/tests/fleet-management.test.mjs",
     "build": "vite build",
     "lint": "eslint . --quiet",
     "lint:fix": "eslint . --fix",
