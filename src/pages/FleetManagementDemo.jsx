@@ -83,7 +83,9 @@ export default function FleetManagementDemo() {
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <Link to="/" className="mb-3 inline-flex items-center gap-2 text-sm text-slate-500 hover:text-slate-900"><ArrowLeft size={16} /> Back to MoveZW</Link>
+            {!(import.meta.env.DEV && import.meta.env.VITE_FLEET_DEMO_ONLY === "true") && (
+              <Link to="/" className="mb-3 inline-flex items-center gap-2 text-sm text-slate-500 hover:text-slate-900"><ArrowLeft size={16} /> Back to MoveZW</Link>
+            )}
             <div className="flex items-center gap-3">
               <div className="rounded-2xl bg-blue-950 p-3 text-white"><Building2 size={24} /></div>
               <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-800">MoveZW</p><h1 className="text-2xl font-bold sm:text-3xl">Fleet Management</h1><p className="text-sm text-slate-500">Moyo Logistics · Fleet operations overview</p></div>
@@ -94,7 +96,7 @@ export default function FleetManagementDemo() {
 
         <div className="mb-6 flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
           <CircleAlert size={18} className="mt-0.5 shrink-0" />
-          <p>This is a local interface preview. It uses temporary browser state only: no Supabase login, production data, or database writes. Refreshing the page resets the sample changes.</p>
+          <p>This is a local interface preview. It uses temporary browser state only: no Base44 or Supabase login, production data, or database writes. Refreshing the page resets the sample changes.</p>
         </div>
 
         <div className="mb-5 flex flex-wrap gap-2">{[["customer","Customer view"],["fleet","Fleet manager view"],["admin","Admin controls"]].map(([key,label]) => <button key={key} onClick={() => setActiveView(key)} className={`rounded-xl px-4 py-2 text-sm font-semibold ${activeView === key ? "bg-blue-950 text-white" : "border border-slate-200 bg-white text-slate-700"}`}>{label}</button>)}</div>

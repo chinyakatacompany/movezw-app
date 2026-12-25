@@ -13,6 +13,7 @@ import { useDocumentMeta } from "@/lib/useDocumentMeta";
 import { DRIVER_CONFIRMATION_REDIRECT_URL, FLEET_OWNER_CONFIRMATION_REDIRECT_URL } from "@/lib/authRedirects";
 
 export default function Register() {
+  const localPreview = import.meta.env.DEV && import.meta.env.VITE_FLEET_DEMO_ONLY === "true";
   useDocumentMeta("Sign Up | MoveZW", "Create a free MoveZW account to book verified transport or start earning as a driver in Zimbabwe.");
   const navigate = useNavigate();
   const location = useLocation();
@@ -221,7 +222,7 @@ export default function Register() {
             className={cn("relative rounded-xl border-2 p-3 text-left transition-all",
               accountType === "fleet_owner" ? "border-primary bg-primary/5 ring-2 ring-primary/20" : "border-border hover:border-primary/40")}>
             <Building2 className={cn("w-5 h-5 mb-1.5", accountType === "fleet_owner" ? "text-primary" : "text-muted-foreground")} />
-            <p className="text-sm font-semibold">FLEET MANAGEMENT</p>
+            <p className="text-sm font-semibold">Fleet Management</p>
             <p className="text-[11px] text-muted-foreground">Manage my fleet</p>
             {accountType === "fleet_owner" && <Check className="w-4 h-4 text-primary absolute top-2 right-2" />}
           </button>
@@ -229,6 +230,7 @@ export default function Register() {
       </div>
 
       {error && <div className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">{error}</div>}
+      {localPreview && <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Local preview only. Account creation is disabled; no data will be saved.</div>}
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">
@@ -281,8 +283,8 @@ export default function Register() {
             </Link>
           </span>
         </label>
-        <Button type="submit" className="w-full h-12 font-medium" disabled={loading || !agreedToTerms}>
-          {loading ? (<><Loader2 className="w-4 h-4 mr-2 animate-spin" />Creating account...</>) : "Create account"}
+        <Button type="submit" className="w-full h-12 font-medium" disabled={localPreview || loading || !agreedToTerms}>
+          {localPreview ? "Local preview only" : loading ? (<><Loader2 className="w-4 h-4 mr-2 animate-spin" />Creating account...</>) : "Create account"}
         </Button>
       </form>
     </AuthLayout>

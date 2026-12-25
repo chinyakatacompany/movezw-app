@@ -5,6 +5,13 @@ import AppErrorBoundary from '@/components/AppErrorBoundary'
 import { withTimeout } from '@/lib/withTimeout'
 import '@/index.css'
 
+if (import.meta.env.VITE_FLEET_DEMO_ONLY !== 'true') {
+  const fontStylesheet = document.createElement('link')
+  fontStylesheet.rel = 'stylesheet'
+  fontStylesheet.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap'
+  document.head.append(fontStylesheet)
+}
+
 // The APK already contains the app shell. A PWA worker on https://localhost
 // can retain chunks from an older APK across an upgrade. Only web uses PWA caching.
 let nativeReady = Promise.resolve();

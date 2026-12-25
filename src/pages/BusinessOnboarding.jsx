@@ -15,14 +15,29 @@ export default function BusinessOnboarding() {
   const navigate = useNavigate();
   const [form, setForm] = useState({
     company_name: "",
+    owner_name: user?.full_name || "",
     industry: "Logistics",
     contact_email: user?.email || "",
     contact_phone: user?.phone || "",
     address: "",
     tax_id: "",
   });
+  const [nationalIdFile, setNationalIdFile] = useState(null);
+  const [registrationFile, setRegistrationFile] = useState(null);
   const [loading, setLoading] = useState(false);
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+
+  const uploadDocument = async (file, label) => {
+    if (!file) throw new Error(`Choose a ${label} document.`);
+    if (file.size > 10 * 1024 * 1024) throw new Error(`${label} must be smaller than 10 MB.`);
+    if (!["application/pdf", "image/jpeg", "image/png"].includes(file.type)) {
+      throw new Error(`${label} must be a PDF, JPG, or PNG file.`);
+    }
+    const path = `${user.id}/${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+    const { error } = await supabase.storage.from("fleet-verification-docs").upload(path, file, { upsert: false });
+    if (error) throw error;
+    return path;
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -47,14 +62,22 @@ export default function BusinessOnboarding() {
         return;
       }
 
+      const [nationalIdPath, registrationDocPath] = await Promise.all([
+        uploadDocument(nationalIdFile, "national ID"),
+        uploadDocument(registrationFile, "company registration"),
+      ]);
+
       const { error } = await supabase.from("businesses").insert({
         owner_id: user.id,
+        owner_name: form.owner_name.trim(),
         company_name: form.company_name.trim(),
         industry: form.industry,
         contact_email: form.contact_email.trim(),
         contact_phone: form.contact_phone.trim() || null,
         address: form.address.trim() || null,
         tax_id: form.tax_id.trim() || null,
+        national_id_path: nationalIdPath,
+        registration_doc_path: registrationDocPath,
         // The database trigger also forces pending status for non-admin
         // inserts, so changing this client value cannot self-approve an account.
         status: "pending",
@@ -95,12 +118,26 @@ export default function BusinessOnboarding() {
               <Label htmlFor="cn">Company / fleet name</Label>
               <Input id="cn" required value={form.company_name} onChange={(e) => set("company_name", e.target.value)} placeholder="Moyo Logistics Pvt Ltd" />
             </div>
+            <div className="space-y-2">
+              <Label htmlFor="owner">Owner / contact person</Label>
+              <Input id="owner" required value={form.owner_name} onChange={(e) => set("owner_name", e.target.value)} placeholder="Full name" />
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
                 <Label htmlFor="ind">Industry</Label>
                 <select id="ind" value={form.industry} onChange={(e) => set("industry", e.target.value)} className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
                   {INDUSTRIES.map((i) => <option key={i}>{i}</option>)}
                 </select>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="national-id">Owner national ID (PDF, JPG, or PNG; max 10 MB)</Label>
+                  <Input id="national-id" required type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => setNationalIdFile(e.target.files?.[0] || null)} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="registration-doc">Company registration document (PDF, JPG, or PNG; max 10 MB)</Label>
+                  <Input id="registration-doc" required type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => setRegistrationFile(e.target.files?.[0] || null)} />
+                </div>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="tax">Tax / registration ID</Label>

@@ -316,19 +316,25 @@ Validation: `node --test supabase/tests/admin-job-notifications.test.mjs`.
 
 ## Fleet Management local UI preview
 
-The isolated fleet interface preview can be opened without signing in or connecting to
-the fleet database:
+Start the standalone local fleet test without signing in, setting up `.env.local`,
+or connecting to MoveZW-v2:
 
 1. Check out `feature/fleet-management-registration-entry`.
 2. Install dependencies with `npm ci`.
-3. Start Vite with `npm run dev`.
-4. Open `http://localhost:5173/fleet-demo`.
+3. Run `npm run dev:fleet-demo`.
+4. Open the local URL printed by Vite, then go to `/fleet-demo`.
 
-This route is compiled only in Vite development mode. It uses hard-coded sample
-vehicles, drivers and jobs plus temporary React state. Adding a vehicle or changing
-maintenance status only changes the current browser session; refreshing resets it.
-It does not call Supabase, create Auth users, or write to any database. It is a UI
-prototype, not an end-to-end registration or approval test.
+This command forces a demo-only mode and uses placeholder Supabase settings. The
+app bypasses authentication and opens the real MoveZW landing and registration
+screens plus a sample fleet dashboard. No Base44 or Supabase requests are sent.
+The fleet dashboard uses sample data; changes are temporary and reset when you
+refresh. Account creation is disabled in this mode. Check the no-Base44/no-
+Supabase boundary with `npm run test:fleet-demo`.
+
+This is a safe UI test, not an end-to-end test of real registration, approvals,
+uploads, or job offers. To test those real workflows, use a separate staging
+Supabase project with the reviewed fleet schema; do not point this test at the
+production project.
 
 The production database migration for the new `fleet_owner` role is deliberately
 not in the active migrations folder. Reconcile the repository migration baseline

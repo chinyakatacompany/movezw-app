@@ -4,11 +4,13 @@
 -- separate migration transactions. PostgreSQL cannot use a newly added enum
 -- label until the transaction that adds it has committed.
 --
--- After the repository/hosted migration history has been reconciled, create
--- proper timestamped migrations with the Supabase CLI migration-new command
--- and copy, in order:
+-- After reconciling migration history and verifying the live schema, create
+-- proper timestamped migrations and review them against a disposable local DB:
 --   1. fleet_owner_registration_01_enum.sql
---   2. fleet_owner_registration_02_functions.sql
+--   2. fleet_management_03_schema.sql
+--   3. fleet_owner_registration_02_functions.sql
 --
--- Apply migration 1, allow it to commit, then apply migration 2.
--- These files are drafts only. Do not run against production.
+-- The schema must exist before the registration functions attach their
+-- businesses trigger. The enum must commit before functions cast fleet_owner.
+-- These files are drafts only; do not run them against MoveZW-v2 until the
+-- migration history and schema are reconciled. No data reset is required.

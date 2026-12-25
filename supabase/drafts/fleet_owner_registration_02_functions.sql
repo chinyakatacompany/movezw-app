@@ -121,12 +121,21 @@ BEGIN
 END;
 $function$;
 
-DROP TRIGGER IF EXISTS trg_enforce_fleet_business_approval ON public.businesses;
-
-CREATE TRIGGER trg_enforce_fleet_business_approval
-BEFORE INSERT OR UPDATE ON public.businesses
-FOR EACH ROW
-EXECUTE FUNCTION public.enforce_fleet_business_approval();
+DO $trigger$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgname = 'trg_enforce_fleet_business_approval'
+      AND tgrelid = 'public.businesses'::regclass
+      AND NOT tgisinternal
+  ) THEN
+    CREATE TRIGGER trg_enforce_fleet_business_approval
+    BEFORE INSERT OR UPDATE ON public.businesses
+    FOR EACH ROW
+    EXECUTE FUNCTION public.enforce_fleet_business_approval();
+  END IF;
+END
+$trigger$;
 
 -- Preserve the existing narrow recovery permissions.
 REVOKE ALL ON FUNCTION public.ensure_my_profile() FROM PUBLIC;

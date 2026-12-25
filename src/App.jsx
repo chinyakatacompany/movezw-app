@@ -30,11 +30,17 @@ import CustomerHistory from '@/pages/CustomerHistory';
 import DriverDashboard from '@/pages/DriverDashboard';
 import DriverOnboarding from '@/pages/DriverOnboarding';
 import BusinessOnboarding from '@/pages/BusinessOnboarding';
+import BusinessDashboard from '@/pages/BusinessDashboard';
+import BusinessJobs from '@/pages/BusinessJobs';
+import BusinessExpenses from '@/pages/BusinessExpenses';
+import BusinessWallet from '@/pages/BusinessWallet';
 import FleetApprovalStatus from '@/pages/FleetApprovalStatus';
 import FleetManagementDemo from '@/pages/FleetManagementDemo';
 import DriverJobDetail from '@/pages/DriverJobDetail';
 import DriverHistory from '@/pages/DriverHistory';
 import AdminDashboard from '@/pages/AdminDashboard';
+import AdminFleetApplications from '@/pages/AdminFleetApplications';
+import AdminFleetSubscriptions from '@/pages/AdminFleetSubscriptions';
 import AdminVerification from '@/pages/AdminVerification';
 import AdminAssistedOnboarding from '@/pages/AdminAssistedOnboarding';
 import AdminUsers from '@/pages/AdminUsers';
@@ -58,7 +64,6 @@ import DeleteAccount from '@/pages/DeleteAccount';
 import Messages from '@/pages/Messages';
 import Chat from '@/pages/Chat';
 import Wallet from '@/pages/Wallet';
-import ComingSoon from '@/pages/ComingSoon';
 import ReturnMarketplace from '@/pages/ReturnMarketplace';
 import BookReturnLoad from '@/pages/BookReturnLoad';
 import DriverReturnLoads from '@/pages/DriverReturnLoads';
@@ -203,7 +208,22 @@ const AuthenticatedApp = () => {
         } />
         <Route path="/business" element={
           <RoleGuard allow={["fleet_owner"]} requireActiveBusiness>
-            <ComingSoon title="Fleet Management" subtitle="Your fleet account is approved. The fleet operations dashboard is being prepared for the next stage." />
+            <BusinessDashboard />
+          </RoleGuard>
+        } />
+        <Route path="/business/jobs" element={
+          <RoleGuard allow={["fleet_owner"]} requireActiveBusiness>
+            <BusinessJobs />
+          </RoleGuard>
+        } />
+        <Route path="/business/expenses" element={
+          <RoleGuard allow={["fleet_owner"]} requireActiveBusiness>
+            <BusinessExpenses />
+          </RoleGuard>
+        } />
+        <Route path="/business/wallet" element={
+          <RoleGuard allow={["fleet_owner"]} requireActiveBusiness>
+            <BusinessWallet />
           </RoleGuard>
         } />
       </Route>
@@ -229,6 +249,8 @@ const AuthenticatedApp = () => {
           </>} />
           <Route path="/admin/issues" element={<AdminIssues />} />
           <Route path="/admin/verification" element={<AdminVerification />} />
+          <Route path="/admin/fleet-applications" element={<AdminFleetApplications />} />
+          <Route path="/admin/fleet-subscriptions" element={<AdminFleetSubscriptions />} />
           <Route path="/admin/verification/:userId/onboard" element={<AdminAssistedOnboarding />} />
           <Route path="/admin/users" element={<AdminUsers />} />
           <Route path="/admin/jobs" element={<AdminJobs />} />
@@ -251,6 +273,19 @@ const AuthenticatedApp = () => {
 
 
 function App() {
+  if (import.meta.env.DEV && import.meta.env.VITE_FLEET_DEMO_ONLY === "true") {
+    return (
+      <Router>
+        <Routes>
+          <Route path="/" element={<Landing />} />
+          <Route path="/landing" element={<Landing />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/fleet-demo" element={<FleetManagementDemo />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Router>
+    );
+  }
 
   return (
     <AuthProvider>
