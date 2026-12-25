@@ -339,3 +339,12 @@ production project.
 The production database migration for the new `fleet_owner` role is deliberately
 not in the active migrations folder. Reconcile the repository migration baseline
 against the hosted migration ledger before enabling live fleet registration.
+
+### Fleet database logic checks
+
+Run `npm run test:fleet-db` to exercise the Fleet Management SQL drafts in an
+isolated PGlite database. The test supplies a small Supabase-like auth and
+storage schema and uses sample records only. It checks fleet-owner registration
+and approval, verified driver linking, fleet job offers, top-ups, and subscription
+charges. It does not connect to MoveZW-v2 or replace an end-to-end staging test;
+the hosted migration history must still be reconciled before any deployment.

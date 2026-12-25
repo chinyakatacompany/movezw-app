@@ -852,8 +852,8 @@ declare
   v_settings public.fleet_subscription_settings;
 begin
   if not public.is_admin() then raise exception 'Administrator access required'; end if;
-  if p_rate is null or p_rate < 0 or p_rate > 0.5 then raise exception 'Subscription rate must be between 0% and 50%'; end if;
-  if p_fleet_commission_rate is null or p_fleet_commission_rate < 0 or p_fleet_commission_rate > 0.5 then raise exception 'Fleet commission rate must be between 0% and 50%'; end if;
+  if p_rate is null or p_rate < 0 or p_rate > 0.5 then raise exception 'Subscription rate must be between 0%% and 50%%'; end if;
+  if p_fleet_commission_rate is null or p_fleet_commission_rate < 0 or p_fleet_commission_rate > 0.5 then raise exception 'Fleet commission rate must be between 0%% and 50%%'; end if;
   if p_low_balance is null or p_low_balance < 0 then raise exception 'Low balance threshold cannot be negative'; end if;
   update public.fleet_subscription_settings
      set enabled = p_enabled,
