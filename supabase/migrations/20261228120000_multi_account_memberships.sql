@@ -124,7 +124,7 @@ begin
     raise exception 'Authentication required' using errcode = '28000';
   end if;
 
-  if p_role not in ('customer', 'driver', 'fleet_owner') then
+  if p_role is null or p_role not in ('customer', 'driver', 'fleet_owner') then
     raise exception 'Choose Customer, Driver, or Fleet Management.' using errcode = '22023';
   end if;
 
