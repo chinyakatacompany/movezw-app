@@ -200,14 +200,20 @@ export default function AdminFleetApplications() {
                 <Button variant="outline" size="sm" onClick={() => setMessageTarget(application)}><MessageSquare className="mr-2 h-4 w-4" />Send message</Button>
               </div>
               {application.status === "active" && !application.documents_verified_at && (
-                <div className="flex flex-wrap justify-end gap-2">
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor={`revoke-note-${application.id}`}>Verification / revocation note (optional)</Label>
+                    <Input id={`revoke-note-${application.id}`} maxLength={1000} value={notes[application.id] || ""} placeholder="Explain missing or unclear documents" onChange={(event) => setNotes((current) => ({ ...current, [application.id]: event.target.value }))} />
+                  </div>
+                  <div className="flex flex-wrap justify-end gap-2">
                   <Button variant="outline" onClick={() => review(application, false)} disabled={savingId === application.id}>
                     <ShieldAlert className="mr-2 h-4 w-4" />Revoke access
                   </Button>
                   <Button onClick={() => verifyDocuments(application)} disabled={verifyingId === application.id}>
                     <ShieldCheck className="mr-2 h-4 w-4" />{verifyingId === application.id ? "Verifying…" : "Mark documents verified"}
                   </Button>
-                </div>
+                  </div>
+                </>
               )}
             </div>
           )}
