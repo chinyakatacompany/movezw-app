@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/api/supabaseClient";
 import { useAuth } from "@/lib/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,9 @@ const INDUSTRIES = ["Logistics", "Retail", "Manufacturing", "Agriculture", "Cons
 export default function BusinessOnboarding() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const [existingApplication, setExistingApplication] = useState(null);
+  const [loadingApplication, setLoadingApplication] = useState(true);
   const [form, setForm] = useState({
     company_name: "",
     owner_name: user?.full_name || "",
@@ -25,6 +28,33 @@ export default function BusinessOnboarding() {
   const [nationalIdFile, setNationalIdFile] = useState(null);
   const [registrationFile, setRegistrationFile] = useState(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadExisting = async () => {
+      if (!user?.id) return;
+      const { data, error } = await supabase.from("businesses")
+        .select("id, owner_name, company_name, industry, contact_email, contact_phone, address, tax_id, national_id_path, registration_doc_path, status")
+        .eq("owner_id", user.id).order("created_at", { ascending: false }).limit(1);
+      if (cancelled) return;
+      if (!error && data?.[0]) {
+        const application = data[0];
+        if (application.status === "active" || application.status === "pending") {
+          navigate(application.status === "active" ? "/business" : "/business/pending", { replace: true });
+          return;
+        }
+        setExistingApplication(application);
+        setForm({
+          company_name: application.company_name || "", owner_name: application.owner_name || "",
+          industry: application.industry || "Logistics", contact_email: application.contact_email || user.email || "",
+          contact_phone: application.contact_phone || "", address: application.address || "", tax_id: application.tax_id || "",
+        });
+      }
+      setLoadingApplication(false);
+    };
+    loadExisting();
+    return () => { cancelled = true; };
+  }, [user?.id, navigate]);
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
   const uploadDocument = async (file, label) => {
@@ -132,11 +162,11 @@ export default function BusinessOnboarding() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="national-id">Owner national ID (PDF, JPG, or PNG; max 10 MB)</Label>
-                  <Input id="national-id" required type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => setNationalIdFile(e.target.files?.[0] || null)} />
+                  <Input id="national-id" required={!existingApplication} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => setNationalIdFile(e.target.files?.[0] || null)} />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="registration-doc">Company registration document (PDF, JPG, or PNG; max 10 MB)</Label>
-                  <Input id="registration-doc" required type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => setRegistrationFile(e.target.files?.[0] || null)} />
+                  <Input id="registration-doc" required={!existingApplication} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => setRegistrationFile(e.target.files?.[0] || null)} />
                 </div>
               </div>
               <div className="space-y-2">
@@ -163,7 +193,7 @@ export default function BusinessOnboarding() {
               Your fleet account will remain pending until MoveZW reviews and approves the application.
             </div>
             <Button type="submit" className="w-full h-12" disabled={loading}>
-              {loading ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Submitting…</> : "Submit for approval"}
+              {loading ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Submitting…</> : existingApplication ? "Resubmit for approval" : "Submit for approval"}
             </Button>
           </form>
         </div>
