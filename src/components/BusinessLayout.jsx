@@ -77,7 +77,7 @@ export default function BusinessLayout() {
             </div>
           </Link>
           <div className="flex items-center gap-2">
-            <Link to="/messages" aria-label="Messages" className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-muted">
+            <Link to="/business/messages" aria-label="Messages" className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-muted">
               <MessageCircle className="h-5 w-5" />
             </Link>
             <Link to="/business/notifications" aria-label="Notifications" className="relative flex h-9 w-9 items-center justify-center rounded-full hover:bg-muted">
