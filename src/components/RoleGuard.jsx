@@ -11,6 +11,7 @@ export default function RoleGuard({ allow, children, requireActiveBusiness = fal
   const { user, authChecked } = useAuth();
   const [hasProfile, setHasProfile] = useState(null);
   const [hasBusiness, setHasBusiness] = useState(null);
+  const [hasFleetMembership, setHasFleetMembership] = useState(false);
   const [businessChecked, setBusinessChecked] = useState(false);
   const [checking, setChecking] = useState(allow.includes("driver") || allow.includes("fleet_owner"));
 
@@ -23,6 +24,8 @@ export default function RoleGuard({ allow, children, requireActiveBusiness = fal
 
     let active = true;
     const tasks = [];
+    setHasBusiness(null);
+    setHasFleetMembership(false);
 
     if (allow.includes("driver")) {
       tasks.push(
@@ -35,7 +38,7 @@ export default function RoleGuard({ allow, children, requireActiveBusiness = fal
       );
     }
 
-    if (allow.includes("fleet_owner") || user.role === "fleet_owner") {
+    if (user.role === "fleet_owner") {
       setBusinessChecked(false);
       tasks.push(
         supabase.from("businesses").select("id, status, created_at").eq("owner_id", user.id)
@@ -45,6 +48,27 @@ export default function RoleGuard({ allow, children, requireActiveBusiness = fal
             if (active) setHasBusiness(data?.[0] || null);
           })
           .finally(() => active && setBusinessChecked(true))
+      );
+    }
+
+    if (allow.includes("fleet_owner") && user.role !== "fleet_owner") {
+      tasks.push(
+        supabase.rpc("my_fleet_businesses").then(({ data, error }) => {
+          if (error) {
+            // The membership migration is deliberately staged separately.
+            // Until it is installed, ordinary driver/customer access is unchanged.
+            if (error.code !== "PGRST202" && error.code !== "42883") {
+              console.error("Failed to check fleet membership:", error);
+            }
+            if (active) setHasFleetMembership(false);
+            return;
+          }
+          const activeBusiness = (data || []).find((business) => business.status === "active");
+          if (active) {
+            setHasBusiness(activeBusiness || null);
+            setHasFleetMembership(Boolean(activeBusiness));
+          }
+        })
       );
     }
 
@@ -66,6 +90,8 @@ export default function RoleGuard({ allow, children, requireActiveBusiness = fal
 
   const isDriver = allow.includes("driver") && (user.role === "driver" || hasProfile || signupRole === "driver");
   const isFleetOwner = user.role === "fleet_owner";
+
+  if (allow.includes("fleet_owner") && hasFleetMembership && hasBusiness?.status === "active") return children;
 
   if (isFleetOwner) {
     if (!businessChecked) return <LoadingScreen />;

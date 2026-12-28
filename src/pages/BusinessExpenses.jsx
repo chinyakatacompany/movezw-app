@@ -31,8 +31,7 @@ export default function BusinessExpenses() {
     setLoading(true);
     setError(false);
     try {
-      const { data: biz, error: bizError } = await supabase.from("businesses")
-        .select("id, company_name").eq("owner_id", user.id).order("created_at", { ascending: false }).limit(1);
+      const { data: biz, error: bizError } = await supabase.rpc("my_fleet_businesses");
       if (bizError) throw bizError;
       const currentBusiness = biz?.[0] || null;
       setBusiness(currentBusiness);
@@ -81,7 +80,7 @@ export default function BusinessExpenses() {
     const vehicle = vehicles.find((row) => row.id === form.vehicle_id);
     const { data, error: insertError } = await supabase.from("fleet_expenses").insert({
       business_id: business.id,
-      owner_id: user.id,
+      owner_id: business.owner_id,
       recorded_by_id: user.id,
       vehicle_id: vehicle?.id || null,
       vehicle_plate: vehicle?.plate_number || null,
