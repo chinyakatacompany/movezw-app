@@ -1,5 +1,5 @@
 import EmailConfirmationHelp from "@/components/EmailConfirmationHelp";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { supabase } from "@/api/supabaseClient";
 import { Button } from "@/components/ui/button";
@@ -37,12 +37,56 @@ export default function Register() {
   // /login instead of wherever the person was before /register.
   const done = location.state?.justRegistered === true;
   const [agreedToTerms, setAgreedToTerms] = useState(false);
+  const [isAddingMembership, setIsAddingMembership] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    supabase.auth.getUser().then(async ({ data }) => {
+      if (!active || !data?.user) return;
+      setIsAddingMembership(true);
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("full_name, phone")
+        .eq("id", data.user.id)
+        .maybeSingle();
+      if (active && profile) {
+        setFullName(profile.full_name || "");
+        setPhone(profile.phone || "");
+      }
+    });
+    return () => { active = false; };
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
     if (!agreedToTerms) {
       setError("You must agree to the Terms of Service to create an account");
+      return;
+    }
+
+    // A signed-in person adds another portal to the same Auth identity. This
+    // avoids creating a second Supabase user for every account type.
+    const { data: currentAuth } = await supabase.auth.getUser();
+    if (currentAuth?.user) {
+      setLoading(true);
+      const { error: membershipError } = await supabase.rpc("register_my_account_role", {
+        p_role: accountType,
+        p_phone: phone,
+        p_full_name: fullName,
+        p_terms_accepted: agreedToTerms,
+      });
+      setLoading(false);
+      if (membershipError) {
+        setError(getErrorMessage(membershipError));
+        return;
+      }
+      localStorage.setItem("movezw_login_role", accountType);
+      window.location.href = accountType === "fleet_owner"
+        ? "/business/onboarding"
+        : accountType === "driver"
+          ? "/driver/onboarding"
+          : "/customer";
       return;
     }
 
@@ -198,6 +242,12 @@ export default function Register() {
         </>
       }
     >
+      {isAddingMembership && (
+        <div className="mb-4 rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm text-foreground">
+          You are signed in. Adding another account type will attach it to this same MoveZW login; it will not create a second login.
+        </div>
+      )}
+
       <div className="mb-5">
         <Label className="mb-2 block">I want to</Label>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -241,7 +291,7 @@ export default function Register() {
           <Label htmlFor="phone">Phone number</Label>
           <Input id="phone" type="tel" placeholder="0772 123 456" value={phone} onChange={(e) => setPhone(e.target.value)} className="h-12" required />
         </div>
-        {accountType !== "customer" && (
+        {accountType !== "customer" && !isAddingMembership && (
           <>
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
