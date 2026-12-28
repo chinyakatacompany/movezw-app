@@ -126,6 +126,56 @@ $function$;
 revoke all on function public.fleet_open_jobs() from public, anon;
 grant execute on function public.fleet_open_jobs() to authenticated;
 
+-- Delegated managers must see only drivers in the business they manage.
+create or replace function public.fleet_eligible_drivers()
+returns table (
+  roster_id uuid,
+  profile_id uuid,
+  user_id uuid,
+  full_name text,
+  phone text,
+  vehicle_type text,
+  rating_avg numeric,
+  completed_jobs integer,
+  availability_status text
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $function$
+declare
+  v_business_id uuid;
+begin
+  select b.id into v_business_id
+    from public.businesses b
+   where b.status::text = 'active'
+     and (b.owner_id = auth.uid() or exists (
+       select 1 from public.fleet_business_members m
+       where m.business_id = b.id and m.user_id = auth.uid()
+         and m.status = 'active' and m.member_role = 'manager'
+     ))
+   order by b.created_at desc limit 1;
+  if v_business_id is null then raise exception 'An approved fleet account is required'; end if;
+
+  return query
+    select r.id, d.id, d.user_id, d.full_name, d.phone,
+           d.vehicle_type::text, d.rating_avg, d.completed_jobs,
+           d.availability_status::text
+      from public.fleet_driver_roster r
+      join public.driver_profiles d on d.user_id = r.linked_user_id
+      join public.profiles p on p.id = d.user_id
+     where r.business_id = v_business_id
+       and r.status = 'active'
+       and d.verification_status::text = 'approved'
+       and d.availability_status::text = 'online'
+       and not coalesce(p.is_suspended, false)
+       and p.deleted_at is null;
+end;
+$function$;
+revoke all on function public.fleet_eligible_drivers() from public, anon;
+grant execute on function public.fleet_eligible_drivers() to authenticated;
+
 create or replace function public.create_fleet_assignment(
   p_request_id uuid,
   p_roster_id uuid,
