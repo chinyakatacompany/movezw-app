@@ -73,7 +73,7 @@ export default function BusinessLayout() {
     navigate("/login");
   };
 
-  const navLinks = (mobile = false) => navigation.map(({ to, label, icon: Icon, end }) => (
+  const navLinks = (mobile = false) => navigation.filter(({ to }) => to !== "/business/wallet" || isOwner).map(({ to, label, icon: Icon, end }) => (
     <NavLink
       key={to}
       to={to}
