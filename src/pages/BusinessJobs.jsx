@@ -11,9 +11,6 @@ import { formatMoney, formatDate } from "@/lib/movezw";
 import { toast } from "@/components/ui/use-toast";
 
 const PAGE_SIZE = 20;
-const NAVY = "#1e2f5e";
-const BLUE = "#2363d8";
-const ORANGE = "#ff922b";
 
 export default function BusinessJobs() {
   const { user } = useAuth();
