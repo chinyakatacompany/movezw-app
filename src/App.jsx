@@ -216,6 +216,7 @@ const AuthenticatedApp = () => {
           <Route path="jobs" element={<BusinessJobs />} />
           <Route path="expenses" element={<BusinessExpenses />} />
           <Route path="wallet" element={<BusinessWallet />} />
+          <Route path="notifications" element={<Notifications />} />
         </Route>
       </Route>
 
