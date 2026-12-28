@@ -98,9 +98,9 @@ export default function BusinessOnboarding() {
           p_contact_phone: form.contact_phone.trim() || null,
           p_address: form.address.trim() || null,
           p_tax_id: form.tax_id.trim() || null,
-          p_national_id_path: nationalIdPath || existingApplication.national_id_path,
-          p_registration_doc_path: registrationDocPath || existingApplication.registration_doc_path,
-          p_profile_photo_path: profilePhotoPath || existingApplication.profile_photo_path,
+          p_national_id_path: nationalIdPath,
+          p_registration_doc_path: registrationDocPath,
+          p_profile_photo_path: profilePhotoPath,
         });
         if (error) throw error;
         toast({ title: "Fleet application resubmitted", description: "Your corrected details and documents are awaiting admin review." });
@@ -158,10 +158,10 @@ export default function BusinessOnboarding() {
             <div className="space-y-2"><Label htmlFor="ind">Industry</Label><select id="ind" value={form.industry} onChange={(e) => set("industry", e.target.value)} className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">{INDUSTRIES.map((item) => <option key={item}>{item}</option>)}</select></div>
             <div className="space-y-3 rounded-xl border border-border p-3">
               <div><p className="text-sm font-semibold">Compulsory identity verification</p><p className="text-xs text-muted-foreground">Upload clear, readable images. JPG, PNG or WEBP, maximum 10 MB each.</p></div>
-              <div className="space-y-2"><Label htmlFor="national-id"><IdCard className="mr-1 inline h-4 w-4" /> National ID picture *</Label><Input id="national-id" type="file" required={!existingApplication?.national_id_path} accept="image/jpeg,image/png,image/webp" onChange={(e) => setNationalIdFile(e.target.files?.[0] || null)} /><p className="text-xs text-muted-foreground">{existingApplication?.national_id_path ? "A National ID image is already on file. Upload a replacement only if it needs updating." : "A picture of the National ID is required."}</p></div>
-              <div className="space-y-2"><Label htmlFor="selfie"><Camera className="mr-1 inline h-4 w-4" /> Fleet manager profile picture (selfie) *</Label><Input id="selfie" type="file" required={!existingApplication?.profile_photo_path} accept="image/jpeg,image/png,image/webp" capture="user" onChange={(e) => setSelfieFile(e.target.files?.[0] || null)} /><p className="text-xs text-muted-foreground">{existingApplication?.profile_photo_path ? "A selfie is already on file. Upload a replacement if needed." : "Take or upload a clear selfie showing the fleet manager's face."}</p></div>
+              <div className="space-y-2"><Label htmlFor="national-id"><IdCard className="mr-1 inline h-4 w-4" /> National ID picture *</Label><Input id="national-id" type="file" required accept="image/jpeg,image/png,image/webp" onChange={(e) => setNationalIdFile(e.target.files?.[0] || null)} /><p className="text-xs text-muted-foreground">{existingApplication?.national_id_path ? "Upload a new National ID image for this submission." : "A picture of the National ID is required."}</p></div>
+              <div className="space-y-2"><Label htmlFor="selfie"><Camera className="mr-1 inline h-4 w-4" /> Fleet manager profile picture (selfie) *</Label><Input id="selfie" type="file" required accept="image/jpeg,image/png,image/webp" capture="user" onChange={(e) => setSelfieFile(e.target.files?.[0] || null)} /><p className="text-xs text-muted-foreground">{existingApplication?.profile_photo_path ? "Upload a new selfie for this submission." : "Take or upload a clear selfie showing the fleet manager's face."}</p></div>
             </div>
-            <div className="space-y-2"><Label htmlFor="registration-doc"><FileText className="mr-1 inline h-4 w-4" /> Company registration document *</Label><Input id="registration-doc" type="file" required={!existingApplication?.registration_doc_path} accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => setRegistrationFile(e.target.files?.[0] || null)} /></div>
+            <div className="space-y-2"><Label htmlFor="registration-doc"><FileText className="mr-1 inline h-4 w-4" /> Company registration document *</Label><Input id="registration-doc" type="file" required accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => setRegistrationFile(e.target.files?.[0] || null)} /></div>
             <div className="space-y-2"><Label htmlFor="tax">Tax / registration ID</Label><Input id="tax" value={form.tax_id} onChange={(e) => set("tax_id", e.target.value)} placeholder="BP-1234" /></div>
             <div className="space-y-2"><Label htmlFor="em">Contact email</Label><Input id="em" type="email" value={form.contact_email} disabled required /><p className="text-xs text-muted-foreground">Verified Fleet Management email used for fleet communications.</p></div>
             <div className="grid grid-cols-2 gap-3">
