@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Outlet, useLocation, useNavigate, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/lib/AuthContext";
+import AccountPortalSwitcher from "@/components/AccountPortalSwitcher";
 import { supabase } from "@/api/supabaseClient";
 import { Bell, LogOut, MessageCircle, Building2 } from "lucide-react";
 
@@ -42,6 +43,7 @@ export default function BusinessLayout() {
             </div>
           </Link>
           <div className="flex items-center gap-1">
+            <AccountPortalSwitcher />
             <Link to="/messages" aria-label="Messages" className="relative w-9 h-9 rounded-full hover:bg-muted flex items-center justify-center transition-colors">
               <MessageCircle className="w-5 h-5 text-foreground" />
             </Link>
