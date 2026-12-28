@@ -73,14 +73,16 @@ export default function BusinessDrivers() {
     if (!business || !form.full_name.trim() || !form.invite_email.trim()) return;
     setSaving(true);
     try {
-      const { error: insertError } = await supabase.from("fleet_driver_roster").insert({
+      const { data: created, error: insertError } = await supabase.from("fleet_driver_roster").insert({
         business_id: business.id, owner_id: user.id, full_name: form.full_name.trim(),
         phone: form.phone.trim() || null, invite_email: form.invite_email.trim().toLowerCase(),
         vehicle_type: form.vehicle_type, location_area: form.location_area.trim() || null, status: "invited",
-      });
+      }).select("id").single();
       if (insertError) throw insertError;
       setForm(EMPTY_FORM); setShowAdd(false); await load();
-      toast({ title: "Driver invitation recorded", description: "The driver can link their account by signing up with this email." });
+      const { data: inviteResult, error: inviteError } = await supabase.functions.invoke("fleet-driver-invite", { body: { business_id: business.id, roster_id: created.id } });
+      if (inviteError || inviteResult?.error) throw new Error(inviteError?.message || inviteResult.error);
+      toast({ title: inviteResult?.email_sent ? "Driver invitation email sent" : "Driver added to fleet", description: inviteResult?.message || "The driver can now link their MoveZW account." });
     } catch (saveError) { toast({ title: "Could not add driver", description: saveError.message, variant: "destructive" }); }
     finally { setSaving(false); }
   };
