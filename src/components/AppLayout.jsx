@@ -2,7 +2,6 @@ import React, { useState, useEffect } from "react";
 import { Outlet, useLocation, useNavigate, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/lib/AuthContext";
-import AccountPortalSwitcher from "@/components/AccountPortalSwitcher";
 import { supabase } from "@/api/supabaseClient";
 import { Home, Plus, Truck, Bell, User as UserIcon, LogOut, MessageCircle, Repeat, Star, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -250,7 +249,6 @@ export default function AppLayout() {
             <span className="font-bold text-lg tracking-tight text-header-foreground">MoveZW</span>
           </Link>
           <div className="flex items-center gap-1">
-            <AccountPortalSwitcher />
             <Link
               to="/messages"
               aria-label="Messages"
