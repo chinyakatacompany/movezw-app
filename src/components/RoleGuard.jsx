@@ -64,8 +64,12 @@ export default function RoleGuard({ allow, children, requireActiveBusiness = fal
     ? sessionStorage.getItem("movzw_signup_role")
     : null;
 
-  const isDriver = allow.includes("driver") && (user.role === "driver" || hasProfile || signupRole === "driver");
-  const isFleetOwner = user.role === "fleet_owner";
+  const accountRoles = Array.isArray(user.account_roles) ? user.account_roles : [user.role];
+  const isDriver = allow.includes("driver")
+    && user.role === "driver"
+    && (accountRoles.includes("driver") || hasProfile || signupRole === "driver");
+  const isFleetOwner = user.role === "fleet_owner" && accountRoles.includes("fleet_owner");
+  const isCustomer = user.role === "customer" && accountRoles.includes("customer");
 
   if (isFleetOwner) {
     if (!businessChecked) return <LoadingScreen />;
@@ -89,7 +93,7 @@ export default function RoleGuard({ allow, children, requireActiveBusiness = fal
 
   if (allow.includes("driver") && isDriver) return children;
 
-  if (allow.includes("customer") && !isDriver && user.role !== "admin") return children;
+  if (allow.includes("customer") && isCustomer && !isDriver && user.role !== "admin") return children;
 
   if (user.role === "admin") return <Navigate to="/admin" replace />;
   if (isDriver) return <Navigate to="/driver" replace />;
