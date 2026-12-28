@@ -23,6 +23,7 @@ async function createFleetDb() {
     create table auth.users (
       id uuid primary key,
       email text,
+      email_confirmed_at timestamptz,
       raw_user_meta_data jsonb not null default '{}'::jsonb
     );
     create function auth.uid() returns uuid
@@ -143,7 +144,7 @@ async function createFleetDb() {
   ];
   for (const [id, role, email] of identities) {
     await db.query(
-      'insert into auth.users(id, email, raw_user_meta_data) values ($1, $2, $3)',
+      'insert into auth.users(id, email, email_confirmed_at, raw_user_meta_data) values ($1, $2, now(), $3)',
       [id, email, { role, full_name: role }],
     );
     if (role !== 'fleet_owner') {
@@ -189,10 +190,15 @@ async function createFleetDb() {
     new URL('../drafts/fleet_management_live_fixes.sql', import.meta.url),
     'utf8',
   );
+  const managerMembershipSql = await readFile(
+    new URL('../drafts/fleet_manager_membership.sql', import.meta.url),
+    'utf8',
+  );
   await db.exec(enumSql);
   await db.exec(schemaSql);
   await db.exec(functionsSql);
   await db.exec(liveFixesSql);
+  await db.exec(managerMembershipSql);
   return db;
 }
 
@@ -391,6 +397,48 @@ test('fleet wallet balance gates job discovery and assignment only while subscri
     );
     await authenticateAs(db, userIds.fleetOwner);
     assert.equal((await db.query('select * from public.fleet_open_jobs()')).rows.length, 1);
+  } finally {
+    await db.close();
+  }
+});
+
+
+test('delegated fleet managers retain their driver role and receive only business-scoped access', async () => {
+  const db = await createFleetDb();
+  try {
+    const businessId = (await db.query(
+      "insert into public.businesses(owner_id, company_name, contact_email, status) values ($1, 'Owner Fleet', 'fleet@example.test', 'active') returning id",
+      [userIds.fleetOwner],
+    )).rows[0].id;
+
+    await authenticateAs(db, userIds.fleetOwner);
+    const invitationId = (await db.query(
+      'select public.invite_fleet_manager($1, $2) as id',
+      [businessId, 'driver@example.test'],
+    )).rows[0].id;
+    assert.ok(invitationId);
+
+    await authenticateAs(db, userIds.driver);
+    const pending = await db.query('select * from public.my_fleet_manager_invitations()');
+    assert.equal(pending.rows.length, 1);
+    assert.equal(pending.rows[0].business_id, businessId);
+
+    const accepted = (await db.query('select public.accept_fleet_manager_invitation() as count')).rows[0].count;
+    assert.equal(accepted, 1);
+    assert.equal((await db.query('select public.fleet_business_access($1, true) as allowed', [businessId])).rows[0].allowed, true);
+    assert.equal((await db.query('select count(*)::int as count from public.my_fleet_businesses()')).rows[0].count, 1);
+    assert.equal((await db.query('select role::text as role from public.profiles where id = $1', [userIds.driver])).rows[0].role, 'driver');
+
+    await assert.rejects(
+      db.query('select public.invite_fleet_manager($1, $2)', [businessId, 'admin@example.test']),
+      /Platform administrators cannot be fleet managers/,
+    );
+
+    await authenticateAs(db, userIds.fleetOwner);
+    await db.query('select public.revoke_fleet_manager($1, $2)', [businessId, invitationId]);
+    await authenticateAs(db, userIds.driver);
+    assert.equal((await db.query('select public.fleet_business_access($1, true) as allowed', [businessId])).rows[0].allowed, false);
+    assert.equal((await db.query('select count(*)::int as count from public.my_fleet_businesses()')).rows[0].count, 0);
   } finally {
     await db.close();
   }
