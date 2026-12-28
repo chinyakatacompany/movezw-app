@@ -34,6 +34,7 @@ export default function Login() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [customerEmailLogin, setCustomerEmailLogin] = useState(false);
 
   const selectAccountType = (role) => {
     if (!isLoginRole(role)) return;
@@ -158,7 +159,7 @@ export default function Login() {
       )}
 
       {accountType === "customer" ? (
-        <form onSubmit={handleCustomerSubmit} className="space-y-4">
+        <form onSubmit={customerEmailLogin ? handleDriverSubmit : handleCustomerSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="name">Full name</Label>
             <div className="relative">
@@ -191,6 +192,36 @@ export default function Login() {
               />
             </div>
           </div>
+          {customerEmailLogin && (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="customer-email">Email</Label>
+                <Input
+                  id="customer-email"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="h-12"
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="customer-password">Password</Label>
+                <Input
+                  id="customer-password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="h-12"
+                  required
+                />
+              </div>
+            </>
+          )}
           <Button type="submit" className="w-full h-12 font-medium" disabled={loading}>
             {loading ? (
               <>
@@ -201,6 +232,13 @@ export default function Login() {
               "Log in"
             )}
           </Button>
+          <button
+            type="button"
+            onClick={() => setCustomerEmailLogin((enabled) => !enabled)}
+            className="w-full text-xs font-medium text-primary hover:underline"
+          >
+            {customerEmailLogin ? "Use name and phone instead" : "Log in with email and password"}
+          </button>
         </form>
       ) : (
         <form onSubmit={handleDriverSubmit} className="space-y-4">
