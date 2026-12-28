@@ -5,14 +5,15 @@ import { useAuth } from "@/lib/AuthContext";
 import { supabase } from "@/api/supabaseClient";
 import {
   Bell, LogOut, MessageCircle, Building2, LayoutDashboard,
-  ClipboardList, Receipt, WalletCards, Menu, X,
+  ClipboardList, Receipt, WalletCards, Menu, X, Users,
 } from "lucide-react";
 
 const navigation = [
   { to: "/business", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/business/jobs", label: "Available jobs", icon: ClipboardList },
   { to: "/business/expenses", label: "Expenses", icon: Receipt },
-  { to: "/business/wallet", label: "Wallet & subscriptions", icon: WalletCards },\n  { to: "/business/team", label: "Team access", icon: Users },
+  { to: "/business/wallet", label: "Wallet & subscriptions", icon: WalletCards },
+  { to: "/business/team", label: "Team access", icon: Users },
 ];
 
 export default function BusinessLayout() {
@@ -20,7 +21,9 @@ export default function BusinessLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const [unread, setUnread] = useState(0);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);\n  const [business, setBusiness] = useState(null);\n  const [isOwner, setIsOwner] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [business, setBusiness] = useState(null);
+  const [isOwner, setIsOwner] = useState(false);
 
   useEffect(() => {
     if (!user?.id) return undefined;
