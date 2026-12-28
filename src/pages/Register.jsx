@@ -38,12 +38,15 @@ export default function Register() {
   const done = location.state?.justRegistered === true;
   const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [isAddingMembership, setIsAddingMembership] = useState(false);
+  const [isAnonymousAccount, setIsAnonymousAccount] = useState(false);
+  const [membershipConfirmationSent, setMembershipConfirmationSent] = useState(false);
 
   useEffect(() => {
     let active = true;
     supabase.auth.getUser().then(async ({ data }) => {
       if (!active || !data?.user) return;
       setIsAddingMembership(true);
+      setIsAnonymousAccount(Boolean(data.user.is_anonymous));
       const { data: profile } = await supabase
         .from("profiles")
         .select("full_name, phone")
@@ -65,11 +68,40 @@ export default function Register() {
       return;
     }
 
-    // A signed-in person adds another portal to the same Auth identity. This
-    // avoids creating a second Supabase user for every account type.
+    // A signed-in person adds another portal to the same Auth identity.
+    // Anonymous legacy Customer accounts first upgrade to a verified email
+    // login, then finish the membership addition after email confirmation.
     const { data: currentAuth } = await supabase.auth.getUser();
     if (currentAuth?.user) {
       setLoading(true);
+
+      if (currentAuth.user.is_anonymous && accountType !== "customer") {
+        if (password !== confirmPassword || password.length < 6) {
+          setLoading(false);
+          setError(password !== confirmPassword
+            ? "Passwords do not match"
+            : "Password must be at least 6 characters");
+          return;
+        }
+        const confirmationUrl = new URL(
+          accountType === "fleet_owner"
+            ? FLEET_OWNER_CONFIRMATION_REDIRECT_URL
+            : DRIVER_CONFIRMATION_REDIRECT_URL
+        );
+        confirmationUrl.searchParams.set("add", "1");
+        const { error: upgradeError } = await supabase.auth.updateUser(
+          { email, password },
+          { emailRedirectTo: confirmationUrl.toString() }
+        );
+        setLoading(false);
+        if (upgradeError) {
+          setError(getErrorMessage(upgradeError));
+          return;
+        }
+        setMembershipConfirmationSent(true);
+        return;
+      }
+
       const { error: membershipError } = await supabase.rpc("register_my_account_role", {
         p_role: accountType,
         p_phone: phone,
@@ -209,6 +241,21 @@ export default function Register() {
     navigate("/register", { state: { justRegistered: true } });
   };
 
+  if (membershipConfirmationSent) {
+    return (
+      <AuthLayout icon={Mail} title="Verify your email" subtitle={`We sent a confirmation link to ${email}`}>
+        <div className="space-y-4 text-center">
+          <p className="text-sm text-muted-foreground">
+            Confirm this email address, then log in with the email and password you just created. MoveZW will attach the selected portal to your existing Customer identity.
+          </p>
+          <Button type="button" className="w-full h-12" onClick={() => navigate(`/login?role=${accountType}&add=1`)}>
+            Continue to login
+          </Button>
+        </div>
+      </AuthLayout>
+    );
+  }
+
   if (done) {
     return (
       <AuthLayout icon={Mail} title="Check your email" subtitle={`We sent a confirmation link to ${email}`}>
@@ -245,6 +292,7 @@ export default function Register() {
       {isAddingMembership && (
         <div className="mb-4 rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm text-foreground">
           You are signed in. Adding another account type will attach it to this same MoveZW login; it will not create a second login.
+          {isAnonymousAccount && accountType !== "customer" && " Your Customer login needs a verified email and password before Driver or Fleet Management can be added."}
         </div>
       )}
 
@@ -291,7 +339,7 @@ export default function Register() {
           <Label htmlFor="phone">Phone number</Label>
           <Input id="phone" type="tel" placeholder="0772 123 456" value={phone} onChange={(e) => setPhone(e.target.value)} className="h-12" required />
         </div>
-        {accountType !== "customer" && !isAddingMembership && (
+        {accountType !== "customer" && (!isAddingMembership || isAnonymousAccount) && (
           <>
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
