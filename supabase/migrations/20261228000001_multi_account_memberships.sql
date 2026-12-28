@@ -355,6 +355,108 @@ $function$;
 revoke all on function public.fn_phone_has_account(text, public.user_role) from public, anon;
 grant execute on function public.fn_phone_has_account(text, public.user_role) to anon, authenticated;
 
+-- Enforce portal membership at the existing write boundaries. This does not
+-- loosen any of the existing ownership, job-status, wallet, or admin checks.
+drop policy if exists driver_profiles_insert on public.driver_profiles;
+create policy driver_profiles_insert on public.driver_profiles
+  for insert to public
+  with check (
+    user_id = (select auth.uid())
+    and public.has_account_role((select auth.uid()), 'driver')
+  );
+
+drop policy if exists driver_profiles_update on public.driver_profiles;
+create policy driver_profiles_update on public.driver_profiles
+  for update to public
+  using (
+    (user_id = (select auth.uid())
+      and public.has_account_role((select auth.uid()), 'driver'))
+    or public.is_admin()
+  )
+  with check (
+    (user_id = (select auth.uid())
+      and public.has_account_role((select auth.uid()), 'driver'))
+    or public.is_admin()
+  );
+
+drop policy if exists requests_insert on public.transport_requests;
+create policy requests_insert on public.transport_requests
+  for insert to public
+  with check (
+    customer_id = (select auth.uid())
+    and public.has_account_role((select auth.uid()), 'customer')
+  );
+
+drop policy if exists requests_update on public.transport_requests;
+create policy requests_update on public.transport_requests
+  for update to public
+  using (
+    (customer_id = (select auth.uid())
+      and public.has_account_role((select auth.uid()), 'customer'))
+    or (accepted_driver_id = (select auth.uid())
+      and public.has_account_role((select auth.uid()), 'driver'))
+    or public.is_admin()
+  )
+  with check (
+    (customer_id = (select auth.uid())
+      and public.has_account_role((select auth.uid()), 'customer'))
+    or (accepted_driver_id = (select auth.uid())
+      and public.has_account_role((select auth.uid()), 'driver'))
+    or public.is_admin()
+  );
+
+drop policy if exists offers_insert on public.offers;
+create policy offers_insert on public.offers
+  for insert to public
+  with check (
+    driver_id = (select auth.uid())
+    and public.has_account_role((select auth.uid()), 'driver')
+    and exists (
+      select 1 from public.transport_requests r
+      where r.id = offers.request_id and r.status = 'open'::public.request_status
+    )
+    and exists (
+      select 1 from public.driver_profiles dp
+      where dp.user_id = (select auth.uid())
+        and dp.availability_status is distinct from 'offline'::public.availability_status
+    )
+    and (
+      coalesce((select cfg.wallet_paused from public.commission_config cfg limit 1), false)
+      or coalesce((select w.balance from public.wallets w where w.user_id = (select auth.uid())), 0)
+        >= coalesce((select cfg.low_balance_threshold from public.commission_config cfg limit 1), 5)
+    )
+  );
+
+drop policy if exists offers_update on public.offers;
+create policy offers_update on public.offers
+  for update to public
+  using (
+    (driver_id = (select auth.uid())
+      and public.has_account_role((select auth.uid()), 'driver'))
+    or (
+      exists (
+        select 1 from public.transport_requests r
+        where r.id = offers.request_id
+          and r.customer_id = (select auth.uid())
+      )
+      and public.has_account_role((select auth.uid()), 'customer')
+    )
+    or public.is_admin()
+  )
+  with check (
+    (driver_id = (select auth.uid())
+      and public.has_account_role((select auth.uid()), 'driver'))
+    or (
+      exists (
+        select 1 from public.transport_requests r
+        where r.id = offers.request_id
+          and r.customer_id = (select auth.uid())
+      )
+      and public.has_account_role((select auth.uid()), 'customer')
+    )
+    or public.is_admin()
+  );
+
 -- Driver-only data actions must recognise a driver membership, not require
 -- the legacy primary role to be 'driver'.
 drop policy if exists record_own_view on public.driver_job_views;
