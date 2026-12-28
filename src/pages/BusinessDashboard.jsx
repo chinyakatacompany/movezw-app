@@ -198,7 +198,10 @@ export default function BusinessDashboard() {
       setShowAddDriver(false);
       setDForm({ full_name: "", phone: "", invite_email: "", vehicle_type: "Pickup", location_area: "" });
       const { data: inviteResult, error: inviteError } = await supabase.functions.invoke("fleet-driver-invite", { body: { business_id: business.id, roster_id: created.id } });
-      if (inviteError || inviteResult?.error) throw new Error(inviteError?.message || inviteResult.error);
+      if (inviteError || inviteResult?.error) {
+        toast({ title: "Driver added, but invitation email was not sent", description: inviteError?.message || inviteResult.error, variant: "destructive" });
+        return;
+      }
       toast({ title: inviteResult?.email_sent ? "Driver invitation email sent" : "Driver added to fleet", description: inviteResult?.message || "The driver can now link their MoveZW account." });
     } catch (err) {
       toast({ title: "Could not add driver", description: err.message, variant: "destructive" });
