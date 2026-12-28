@@ -85,16 +85,32 @@ export const AuthProvider = ({ children }) => {
       // afterward (this happened — see git history). Register.jsx tags the
       // flag with the exact account id it belongs to, so it's only ever
       // applied below when that id matches the account actually logging in.
-      let role = profile?.role || 'customer';
+      // Account memberships are authoritative for portal access. Keep a
+      // fallback to the legacy profile role while older deployments are live.
+      let accountRoles = [profile?.role || 'customer'];
+      const { data: memberships, error: membershipsError } = await withTimeout(
+        supabase.from('account_memberships').select('role').eq('user_id', authUser.id)
+      );
+      if (!membershipsError && Array.isArray(memberships)) {
+        accountRoles = memberships.map((membership) => membership.role)
+          .filter((role) => ['customer', 'driver', 'fleet_owner'].includes(role));
+      }
+      if (profile?.role === 'admin') accountRoles = ['admin'];
+
       const pendingRole = sessionStorage.getItem('movzw_signup_role');
       const pendingRoleOwner = sessionStorage.getItem('movzw_signup_user_id');
-      if (pendingRole === 'driver' && pendingRoleOwner === authUser.id && role === 'customer') {
-        const { error: roleErr } = await withTimeout(supabase
-          .from('profiles')
-          .update({ role: 'driver' })
-          .eq('id', authUser.id));
-        if (!roleErr) role = 'driver';
+      if (pendingRoleOwner === authUser.id && accountRoles.includes(pendingRole)) {
+        localStorage.setItem('movezw_login_role', pendingRole);
       }
+
+      const requestedRole = localStorage.getItem('movezw_login_role');
+      const role = profile?.role === 'admin'
+        ? 'admin'
+        : accountRoles.includes(requestedRole)
+          ? requestedRole
+          : accountRoles.includes(profile?.role)
+            ? profile.role
+            : accountRoles[0] || 'customer';
 
       // Register.jsx requires the terms checkbox to submit, but can't persist
       // it itself (no session exists until after email confirmation) — so it
@@ -128,6 +144,7 @@ export const AuthProvider = ({ children }) => {
         full_name: profile?.full_name || authUser.user_metadata?.full_name || '',
         phone,
         role,
+        account_roles: accountRoles,
         is_suspended: profile?.is_suspended || false,
         terms_accepted_at: termsAcceptedAt,
       };
