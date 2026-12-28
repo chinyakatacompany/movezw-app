@@ -135,8 +135,9 @@ declare
   v_count integer;
 begin
   if auth.uid() is null then raise exception 'Authentication required'; end if;
-  select lower(u.email) into v_email from auth.users u where u.id = auth.uid();
-  if v_email is null then raise exception 'A verified account email is required'; end if;
+  select lower(u.email) into v_email from auth.users u
+   where u.id = auth.uid() and u.email_confirmed_at is not null;
+  if v_email is null then raise exception 'Confirm the invited email address before accepting'; end if;
   if exists (
     select 1 from public.profiles p
     where p.id = auth.uid() and p.role::text = 'admin'
@@ -198,7 +199,7 @@ as $$
   from public.fleet_business_members m
   join public.businesses b on b.id = m.business_id
   join auth.users u on lower(u.email) = lower(m.invited_email)
-  where u.id = (select auth.uid())
+  where u.id = (select auth.uid()) and u.email_confirmed_at is not null
     and m.status = 'invited'
     and b.status::text = 'active';
 $$;
@@ -314,8 +315,12 @@ create policy business_read on public.businesses
 -- The original owner-only "for all" policies are permissive policies. Add a
 -- second manager-scoped policy that preserves the business owner's owner_id
 -- on records created/edited by a delegated manager.
+drop policy if exists fleet_roster_owner_access on public.fleet_driver_roster;
 drop policy if exists fleet_roster_manager_access on public.fleet_driver_roster;
-create policy fleet_roster_manager_access on public.fleet_driver_roster
+drop policy if exists fleet_expenses_owner_access on public.fleet_expenses;
+drop policy if exists fleet_expenses_manager_access on public.fleet_expenses;
+
+create policy fleet_roster_business_access on public.fleet_driver_roster
   for all to authenticated
   using (
     public.fleet_business_access(business_id, true)
@@ -330,8 +335,7 @@ create policy fleet_roster_manager_access on public.fleet_driver_roster
                   and b.owner_id = fleet_driver_roster.owner_id)
   );
 
-drop policy if exists fleet_expenses_manager_access on public.fleet_expenses;
-create policy fleet_expenses_manager_access on public.fleet_expenses
+create policy fleet_expenses_business_access on public.fleet_expenses
   for all to authenticated
   using (
     public.fleet_business_access(business_id, true)
