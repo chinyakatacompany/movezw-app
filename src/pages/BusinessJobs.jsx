@@ -1,6 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { ArrowLeft, MapPin, Package, Truck } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { MapPin, Package, RefreshCw, Search, Truck, CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { supabase } from "@/api/supabaseClient";
 import { useAuth } from "@/lib/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -11,55 +10,58 @@ import PageHeader from "@/components/shared/PageHeader";
 import { formatMoney, formatDate } from "@/lib/movezw";
 import { toast } from "@/components/ui/use-toast";
 
+const PAGE_SIZE = 20;
+
 export default function BusinessJobs() {
   const { user } = useAuth();
   const [jobs, setJobs] = useState([]);
-  const [assignedJobs, setAssignedJobs] = useState([]);
   const [drivers, setDrivers] = useState([]);
-  const [assignments, setAssignments] = useState({});
+  const [offers, setOffers] = useState({});
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [savingId, setSavingId] = useState(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (nextPage = page, background = false) => {
+    if (background) setRefreshing(true); else setLoading(true);
     setError(false);
     try {
-      const { data: business, error: businessError } = await supabase.from("businesses")
-        .select("id").eq("owner_id", user.id).eq("status", "active")
-        .order("created_at", { ascending: false }).limit(1).maybeSingle();
-      if (businessError) throw businessError;
-      if (!business) throw new Error("No active fleet account was found.");
-      const [openResult, driverResult, assignedResult] = await Promise.all([
-        supabase.rpc("fleet_open_jobs"),
+      const [jobsResult, driverResult] = await Promise.all([
+        supabase.rpc("fleet_available_jobs", { p_page: nextPage, p_page_size: PAGE_SIZE }),
         supabase.rpc("fleet_eligible_drivers"),
-        supabase.rpc("fleet_business_jobs", { p_business_id: business.id }),
       ]);
-      const failure = [openResult, driverResult, assignedResult].find((result) => result.error);
-      if (failure) throw failure.error;
-      setJobs(openResult.data || []);
+      if (jobsResult.error) throw jobsResult.error;
+      if (driverResult.error) throw driverResult.error;
+      const rows = jobsResult.data || [];
+      setJobs(rows);
+      setTotal(Number(rows[0]?.total_count || 0));
       setDrivers(driverResult.data || []);
-      setAssignedJobs(assignedResult.data || []);
-    } catch (loadError) {
-      console.error("Could not load fleet job data:", loadError);
+      setPage(nextPage);
+    } catch (e) {
+      console.error("Fleet available jobs failed:", e);
       setError(true);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
     }
-    setLoading(false);
-  }, [user?.id]);
+  }, [page, user?.id]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(1); }, [user?.id]);
 
-  useEffect(() => {
-    if (loading || !window.location.hash) return undefined;
-    const anchor = decodeURIComponent(window.location.hash.slice(1));
-    const timer = window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
-    return () => window.clearTimeout(timer);
-  }, [loading]);
+  const visibleJobs = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return jobs;
+    return jobs.filter((job) => [job.cargo_type, job.customer_name, job.pickup_location, job.destination, job.cargo_description, job.vehicle_category]
+      .some((value) => String(value || "").toLowerCase().includes(q)));
+  }, [jobs, search]);
 
   const submitOffer = async (job) => {
-    const offer = assignments[job.id] || {};
-    if (!offer.rosterId || !Number(offer.price) || Number(offer.price) <= 0) {
-      toast({ title: "Choose a driver and enter a valid price", variant: "destructive" });
+    const offer = offers[job.id] || {};
+    if (!offer.rosterId || !Number.isFinite(Number(offer.price)) || Number(offer.price) <= 0) {
+      toast({ title: "Choose a driver and enter a valid offer price", variant: "destructive" });
       return;
     }
     setSavingId(job.id);
@@ -70,92 +72,60 @@ export default function BusinessJobs() {
       p_eta_minutes: offer.eta ? Number(offer.eta) : null,
     });
     if (offerError) {
-      toast({ title: "Could not propose this fleet assignment", description: offerError.message, variant: "destructive" });
+      toast({ title: "Could not send fleet offer", description: offerError.message, variant: "destructive" });
     } else {
-      setJobs((current) => current.filter((item) => item.id !== job.id));
-      toast({ title: "Fleet offer sent", description: "The customer will review the driver's offer." });
+      toast({ title: "Fleet offer sent", description: "The customer can now review and respond to your proposed driver and price." });
+      setOffers((current) => ({ ...current, [job.id]: { ...current[job.id], sent: true } }));
+      await load(page, true);
     }
     setSavingId(null);
   };
 
-  if (loading) return <div className="p-4 sm:p-6 max-w-6xl mx-auto"><LoadingScreen label="Loading open jobs…" /></div>;
-  if (error) return <div className="p-4 sm:p-6 max-w-6xl mx-auto"><ErrorState message="We couldn't load open jobs or eligible drivers." onRetry={load} /></div>;
+  if (loading) return <div className="p-5"><LoadingScreen label="Loading customer jobs…" /></div>;
+  if (error) return <div className="p-5"><ErrorState message="We couldn't load customer jobs or eligible fleet drivers." onRetry={() => load(page)} /></div>;
 
-  return (
-    <div className="p-4 sm:p-6 max-w-6xl mx-auto space-y-6">
-      <Link to="/business" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="h-4 w-4" /> Fleet dashboard
-      </Link>
-      <section id="job-assignments" className="scroll-mt-20 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="mb-4 flex items-center justify-between gap-3"><div><h2 className="font-bold text-[#1e2f5e]">Job Assignments</h2><p className="mt-1 text-xs text-slate-500">Customer jobs assigned to your fleet.</p></div><span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-[#2363d8]">{assignedJobs.length} fleet jobs</span></div>
-        {assignedJobs.length ? <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-left text-xs">
-          <thead><tr className="border-b border-slate-100 text-slate-500"><th className="pb-3 pr-3">Job / Cargo</th><th className="pb-3 pr-3">Route</th><th className="pb-3 pr-3">Status</th><th className="pb-3 pr-3 text-right">Amount</th><th className="pb-3 text-right">Action</th></tr></thead>
-          <tbody>{assignedJobs.slice(0,30).map((job) => <tr key={job.id} className="border-b border-slate-50 last:border-0">
-            <td className="py-3 pr-3"><p className="font-semibold text-[#1e2f5e]">{job.cargo_type || "Transport"}</p><p className="mt-0.5 text-[10px] text-slate-500">{job.customer_name || "Customer"} · {formatDate(job.created_at)}</p></td>
-            <td className="py-3 pr-3 text-slate-600">{job.pickup_location} → {job.destination}</td>
-            <td className="py-3 pr-3"><span className="rounded-full bg-blue-50 px-2 py-1 font-semibold capitalize text-blue-700">{String(job.status || "pending").replaceAll("_", " ")}</span></td>
-            <td className="py-3 pr-3 text-right font-semibold text-[#1e2f5e]">{formatMoney(job.accepted_price || job.budget)}</td>
-            <td className="py-3 text-right"><Link to={`/business/tracking?view=jobs&job=${job.id}`} className="font-bold text-[#2363d8] hover:underline">Track</Link></td>
-          </tr>)}</tbody>
-        </table></div> : <p className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">No customer jobs have been assigned to this fleet yet.</p>}
-      </section>
-      <div id="open-jobs" className="scroll-mt-20"><PageHeader title="Available Jobs" subtitle="Review open customer requests and propose an eligible, online fleet driver." icon={Package} /></div>
-      {!drivers.length && (
-        <div className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
-          No eligible drivers are available. A driver must sign up with their invited email, be approved, and be online.
-        </div>
-      )}
-      {!jobs.length ? (
-        <div className="rounded-xl border border-border bg-card p-8 text-center text-muted-foreground">There are no open transport jobs right now.</div>
-      ) : (
-        <div className="grid gap-4">
-          {jobs.map((job) => {
-            const assignment = assignments[job.id] || {};
-            return (
-              <article key={job.id} className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h2 className="font-semibold">{job.cargo_type || "Transport"} · {job.customer_name || "Customer"}</h2>
-                    <p className="mt-1 text-xs text-muted-foreground">Posted {formatDate(job.created_at)}</p>
-                  </div>
-                  <p className="font-semibold text-primary">Budget {formatMoney(job.budget)}</p>
-                </div>
-                <div className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
-                  <p className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />{job.pickup_location} → {job.destination}</p>
-                  <p className="flex items-center gap-2"><Truck className="h-4 w-4 text-primary" />{job.cargo_weight || "Weight not specified"}</p>
-                  {job.cargo_description && <p className="text-muted-foreground sm:col-span-2">{job.cargo_description}</p>}
-                </div>
-                <div className="mt-5 grid gap-3 sm:grid-cols-[1.5fr_1fr_1fr_auto] sm:items-end">
-                  <div className="space-y-2">
-                    <Label htmlFor={`driver-${job.id}`}>Eligible driver</Label>
-                    <select
-                      id={`driver-${job.id}`}
-                      value={assignment.rosterId || ""}
-                      onChange={(event) => setAssignments((current) => ({ ...current, [job.id]: { ...current[job.id], rosterId: event.target.value } }))}
-                      className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-                      disabled={!drivers.length}
-                    >
-                      <option value="">Choose a driver</option>
-                      {drivers.map((driver) => <option key={driver.roster_id} value={driver.roster_id}>{driver.full_name} · {driver.vehicle_type}</option>)}
-                    </select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor={`price-${job.id}`}>Offer price</Label>
-                    <Input id={`price-${job.id}`} type="number" min="0.01" step="0.01" value={assignment.price || ""} onChange={(event) => setAssignments((current) => ({ ...current, [job.id]: { ...current[job.id], price: event.target.value } }))} />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor={`eta-${job.id}`}>ETA (minutes)</Label>
-                    <Input id={`eta-${job.id}`} type="number" min="1" step="1" value={assignment.eta || ""} onChange={(event) => setAssignments((current) => ({ ...current, [job.id]: { ...current[job.id], eta: event.target.value } }))} />
-                  </div>
-                  <Button onClick={() => submitOffer(job)} disabled={!drivers.length || savingId === job.id}>
-                    {savingId === job.id ? "Sending…" : "Propose driver"}
-                  </Button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  return <div className="space-y-5 p-4 sm:p-6">
+    <PageHeader title="Available Jobs" subtitle="Browse customer transport requests that are open for fleet offers across MoveZW." icon={Package}
+      actions={<Button variant="outline" onClick={() => load(page, true)} disabled={refreshing} className="border-[#1e2f5e] text-[#1e2f5e]"><RefreshCw className={`mr-2 h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />Refresh</Button>} />
+    <div className="grid gap-3 sm:grid-cols-3">
+      <div className="rounded-xl border border-blue-100 bg-white p-4"><p className="text-xs font-medium text-slate-500">Open customer jobs</p><p className="mt-1 text-2xl font-bold text-[#1e2f5e]">{total}</p></div>
+      <div className="rounded-xl border border-blue-100 bg-white p-4"><p className="text-xs font-medium text-slate-500">Approved online fleet drivers</p><p className="mt-1 text-2xl font-bold text-[#1e2f5e]">{drivers.length}</p></div>
+      <div className="rounded-xl border border-blue-100 bg-white p-4"><p className="text-xs font-medium text-slate-500">Showing page</p><p className="mt-1 text-2xl font-bold text-[#1e2f5e]">{page} <span className="text-sm font-medium text-slate-400">of {pages}</span></p></div>
     </div>
-  );
+    <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div><h2 className="font-semibold text-[#1e2f5e]">Customer job board</h2><p className="mt-1 text-xs text-slate-500">All currently open customer requests, newest first. No vehicle-size filter is applied here.</p></div>
+      <div className="relative w-full sm:max-w-sm"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter this page by route or cargo…" className="pl-9" /></div>
+    </div>
+    {!drivers.length && <div className="rounded-xl border border-orange-200 bg-orange-50 p-4 text-sm text-orange-900">You can browse all open customer jobs, but cannot submit a fleet offer until at least one linked, verified and online driver is available.</div>}
+    {!visibleJobs.length ? <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center"><Package className="mx-auto h-9 w-9 text-slate-300" /><h3 className="mt-3 font-semibold text-[#1e2f5e]">{jobs.length ? "No matching jobs on this page" : "No open customer jobs right now"}</h3><p className="mt-1 text-sm text-slate-500">{jobs.length ? "Try another search term or move to another page." : "New customer transport requests will appear here when they are posted and open."}</p></div>
+    : <div className="grid gap-4">
+      {visibleJobs.map((job) => {
+        const form = offers[job.id] || {};
+        return <article key={job.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 bg-slate-50/70 p-4 sm:p-5">
+            <div><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-blue-100 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[#2363d8]">Open customer job</span><span className="text-xs text-slate-500">Posted {formatDate(job.created_at)}</span></div><h3 className="mt-2 text-base font-bold text-[#1e2f5e]">{job.cargo_type || "Transport request"}</h3><p className="mt-1 text-sm text-slate-600">Customer: {job.customer_name || "MoveZW customer"}</p></div>
+            <div className="text-left sm:text-right"><p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Customer budget</p><p className="text-xl font-extrabold text-[#1e2f5e]">{formatMoney(job.budget)}</p></div>
+          </div>
+          <div className="grid gap-4 p-4 sm:p-5 lg:grid-cols-[1.1fr_0.9fr]">
+            <div className="space-y-3">
+              <div className="flex items-start gap-3"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#2363d8]" /><div className="text-sm"><p className="font-semibold text-[#1e2f5e]">{job.pickup_location || "Pickup not specified"}</p><p className="my-1 text-xs text-slate-400">TO</p><p className="font-semibold text-[#1e2f5e]">{job.destination || "Destination not specified"}</p></div></div>
+              <div className="flex flex-wrap gap-2 text-xs text-slate-600"><span className="rounded-lg bg-slate-100 px-2.5 py-1.5"><Truck className="mr-1 inline h-3.5 w-3.5" />{job.vehicle_category || "Vehicle type flexible"}</span><span className="rounded-lg bg-slate-100 px-2.5 py-1.5"><Package className="mr-1 inline h-3.5 w-3.5" />{job.cargo_weight || "Weight not specified"}</span>{job.road_distance_km ? <span className="rounded-lg bg-slate-100 px-2.5 py-1.5">{Number(job.road_distance_km).toFixed(1)} km</span> : null}</div>
+              {job.cargo_description && <p className="rounded-lg bg-blue-50/70 p-3 text-sm leading-relaxed text-slate-700">{job.cargo_description}</p>}
+              {job.scheduled_date && <p className="flex items-center gap-2 text-xs text-slate-500"><CalendarDays className="h-4 w-4" />Scheduled: {formatDate(job.scheduled_date)}</p>}
+            </div>
+            <div className="rounded-xl border border-blue-100 bg-blue-50/40 p-4">
+              <h4 className="font-semibold text-[#1e2f5e]">Propose a fleet driver</h4><p className="mt-1 text-xs text-slate-500">The customer will receive this driver and price as an offer.</p>
+              <div className="mt-3 space-y-3">
+                <div className="space-y-1.5"><Label htmlFor={`driver-${job.id}`}>Available driver</Label><select id={`driver-${job.id}`} value={form.rosterId || ""} onChange={(e) => setOffers((p) => ({ ...p, [job.id]: { ...p[job.id], rosterId: e.target.value } }))} disabled={!drivers.length || form.sent} className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm"><option value="">Select approved online driver</option>{drivers.map((d) => <option key={d.roster_id} value={d.roster_id}>{d.full_name} · {d.vehicle_type}</option>)}</select></div>
+                <div className="grid grid-cols-2 gap-2"><div className="space-y-1.5"><Label htmlFor={`price-${job.id}`}>Offer price (USD)</Label><Input id={`price-${job.id}`} type="number" min="0.01" step="0.01" placeholder="0.00" value={form.price || ""} disabled={form.sent} onChange={(e) => setOffers((p) => ({ ...p, [job.id]: { ...p[job.id], price: e.target.value } }))} /></div><div className="space-y-1.5"><Label htmlFor={`eta-${job.id}`}>ETA (minutes)</Label><Input id={`eta-${job.id}`} type="number" min="1" step="1" placeholder="Optional" value={form.eta || ""} disabled={form.sent} onChange={(e) => setOffers((p) => ({ ...p, [job.id]: { ...p[job.id], eta: e.target.value } }))} /></div></div>
+                <Button onClick={() => submitOffer(job)} disabled={!drivers.length || form.sent || savingId === job.id} className="w-full bg-[#2363d8] text-white hover:bg-[#1e2f5e]">{savingId === job.id ? "Sending offer…" : form.sent ? "Offer sent" : "Send fleet offer"}</Button>
+              </div>
+            </div>
+          </div>
+        </article>;
+      })}
+    </div>}
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3"><p className="text-xs text-slate-500">Showing {total ? (page - 1) * PAGE_SIZE + 1 : 0}–{Math.min(page * PAGE_SIZE, total)} of {total} open jobs</p><div className="flex gap-2"><Button variant="outline" size="sm" disabled={page <= 1 || refreshing} onClick={() => load(page - 1)}><ChevronLeft className="mr-1 h-4 w-4" />Previous</Button><Button variant="outline" size="sm" disabled={page >= pages || refreshing} onClick={() => load(page + 1)}>Next<ChevronRight className="ml-1 h-4 w-4" /></Button></div></div>
+  </div>;
 }
