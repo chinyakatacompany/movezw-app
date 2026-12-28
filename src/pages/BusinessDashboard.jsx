@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useOutletContext } from "react-router-dom";
 import { supabase } from "@/api/supabaseClient";
 import { useAuth } from "@/lib/AuthContext";
 import {
@@ -50,6 +50,7 @@ function dayKey(d) { return d.toISOString().slice(0, 10); }
 
 export default function BusinessDashboard() {
   const { user } = useAuth();
+  const { isOwner } = useOutletContext();
   const [business, setBusiness] = useState(null);
   const [drivers, setDrivers] = useState([]);
   const [vehicles, setVehicles] = useState([]);
@@ -303,7 +304,7 @@ export default function BusinessDashboard() {
         title={business.company_name}
         subtitle={`${business.industry} · Fleet Management dashboard`}
         icon={Building2}
-        actions={<div className="flex flex-wrap gap-2"><Link to="/business/jobs"><Button size="sm">Find open jobs</Button></Link><Link to="/business/expenses"><Button size="sm" variant="outline">Expenses</Button></Link><Link to="/business/wallet"><Button size="sm" variant="outline">Subscription wallet</Button></Link><Link to="/business/onboarding"><Button variant="outline" size="sm">Company settings</Button></Link></div>}
+        actions={<div className="flex flex-wrap gap-2"><Link to="/business/jobs"><Button size="sm">Find open jobs</Button></Link><Link to="/business/expenses"><Button size="sm" variant="outline">Expenses</Button></Link><Link to="/business/wallet"><Button size="sm" variant="outline">Subscription wallet</Button></Link>{isOwner && <Link to="/business/onboarding"><Button variant="outline" size="sm">Company settings</Button></Link>}</div>}
       />
 
       {/* KPIs */}
