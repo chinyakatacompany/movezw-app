@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, MapPin, Package, Truck } from "lucide-react";
 import { supabase } from "@/api/supabaseClient";
+import { useAuth } from "@/lib/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,7 +12,9 @@ import { formatMoney, formatDate } from "@/lib/movezw";
 import { toast } from "@/components/ui/use-toast";
 
 export default function BusinessJobs() {
+  const { user } = useAuth();
   const [jobs, setJobs] = useState([]);
+  const [assignedJobs, setAssignedJobs] = useState([]);
   const [drivers, setDrivers] = useState([]);
   const [assignments, setAssignments] = useState({});
   const [loading, setLoading] = useState(true);
@@ -21,19 +24,28 @@ export default function BusinessJobs() {
   const load = useCallback(async () => {
     setLoading(true);
     setError(false);
-    const [{ data: openJobs, error: jobsError }, { data: eligibleDrivers, error: driversError }] = await Promise.all([
-      supabase.rpc("fleet_open_jobs"),
-      supabase.rpc("fleet_eligible_drivers"),
-    ]);
-    if (jobsError || driversError) {
-      console.error("Could not load fleet marketplace data:", jobsError || driversError);
+    try {
+      const { data: business, error: businessError } = await supabase.from("businesses")
+        .select("id").eq("owner_id", user.id).eq("status", "active")
+        .order("created_at", { ascending: false }).limit(1).maybeSingle();
+      if (businessError) throw businessError;
+      if (!business) throw new Error("No active fleet account was found.");
+      const [openResult, driverResult, assignedResult] = await Promise.all([
+        supabase.rpc("fleet_open_jobs"),
+        supabase.rpc("fleet_eligible_drivers"),
+        supabase.rpc("fleet_business_jobs", { p_business_id: business.id }),
+      ]);
+      const failure = [openResult, driverResult, assignedResult].find((result) => result.error);
+      if (failure) throw failure.error;
+      setJobs(openResult.data || []);
+      setDrivers(driverResult.data || []);
+      setAssignedJobs(assignedResult.data || []);
+    } catch (loadError) {
+      console.error("Could not load fleet job data:", loadError);
       setError(true);
-    } else {
-      setJobs(openJobs || []);
-      setDrivers(eligibleDrivers || []);
     }
     setLoading(false);
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -67,7 +79,20 @@ export default function BusinessJobs() {
       <Link to="/business" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="h-4 w-4" /> Fleet dashboard
       </Link>
-      <PageHeader title="Open transport jobs" subtitle="Propose an eligible, online fleet driver to a customer." icon={Package} />
+      <section id="job-assignments" className="scroll-mt-20 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="mb-4 flex items-center justify-between gap-3"><div><h2 className="font-bold text-[#1e2f5e]">Job Assignments</h2><p className="mt-1 text-xs text-slate-500">Customer jobs assigned to your fleet.</p></div><span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-[#2363d8]">{assignedJobs.length} fleet jobs</span></div>
+        {assignedJobs.length ? <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-left text-xs">
+          <thead><tr className="border-b border-slate-100 text-slate-500"><th className="pb-3 pr-3">Job / Cargo</th><th className="pb-3 pr-3">Route</th><th className="pb-3 pr-3">Status</th><th className="pb-3 pr-3 text-right">Amount</th><th className="pb-3 text-right">Action</th></tr></thead>
+          <tbody>{assignedJobs.slice(0,30).map((job) => <tr key={job.id} className="border-b border-slate-50 last:border-0">
+            <td className="py-3 pr-3"><p className="font-semibold text-[#1e2f5e]">{job.cargo_type || "Transport"}</p><p className="mt-0.5 text-[10px] text-slate-500">{job.customer_name || "Customer"} · {formatDate(job.created_at)}</p></td>
+            <td className="py-3 pr-3 text-slate-600">{job.pickup_location} → {job.destination}</td>
+            <td className="py-3 pr-3"><span className="rounded-full bg-blue-50 px-2 py-1 font-semibold capitalize text-blue-700">{String(job.status || "pending").replaceAll("_", " ")}</span></td>
+            <td className="py-3 pr-3 text-right font-semibold text-[#1e2f5e]">{formatMoney(job.accepted_price || job.budget)}</td>
+            <td className="py-3 text-right"><Link to={`/business/tracking?view=jobs&job=${job.id}`} className="font-bold text-[#2363d8] hover:underline">Track</Link></td>
+          </tr>)}</tbody>
+        </table></div> : <p className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">No customer jobs have been assigned to this fleet yet.</p>}
+      </section>
+      <div id="open-jobs" className="scroll-mt-20"><PageHeader title="Available Jobs" subtitle="Review open customer requests and propose an eligible, online fleet driver." icon={Package} /></div>
       {!drivers.length && (
         <div className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
           No eligible drivers are available. A driver must sign up with their invited email, be approved, and be online.
