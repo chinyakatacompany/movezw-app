@@ -60,16 +60,46 @@ export default function Login() {
       setLoading(false);
     } else {
       const { data: authData } = await supabase.auth.getUser();
-      const { data: memberships, error: membershipError } = await supabase
-        .from("account_memberships")
-        .select("role")
-        .eq("user_id", authData.user.id);
-      if (!membershipError && Array.isArray(memberships)
-          && !memberships.some((membership) => membership.role === accountType)) {
-        await supabase.auth.signOut();
-        setError("This login does not have the selected portal yet. Sign in to an existing portal and add this account type first.");
-        setLoading(false);
-        return;
+      const addingRoleAfterEmailVerification = searchParams.get("add") === "1"
+        && ["driver", "fleet_owner"].includes(accountType);
+
+      if (addingRoleAfterEmailVerification) {
+        const { data: profile, error: profileError } = await supabase
+          .from("profiles")
+          .select("full_name, phone")
+          .eq("id", authData.user.id)
+          .maybeSingle();
+        if (profileError || !profile) {
+          await supabase.auth.signOut();
+          setError("We could not load your existing Customer profile. Please contact MoveZW support.");
+          setLoading(false);
+          return;
+        }
+        const { error: addError } = await supabase.rpc("register_my_account_role", {
+          p_role: accountType,
+          p_phone: profile.phone || "",
+          p_full_name: profile.full_name || authData.user.user_metadata?.full_name || "",
+          p_terms_accepted: true,
+        });
+        if (addError) {
+          await supabase.auth.signOut();
+          setError(getErrorMessage(addError));
+          setLoading(false);
+          return;
+        }
+        localStorage.setItem(LOGIN_ROLE_STORAGE_KEY, accountType);
+      } else {
+        const { data: memberships, error: membershipError } = await supabase
+          .from("account_memberships")
+          .select("role")
+          .eq("user_id", authData.user.id);
+        if (!membershipError && Array.isArray(memberships)
+            && !memberships.some((membership) => membership.role === accountType)) {
+          await supabase.auth.signOut();
+          setError("This login does not have the selected portal yet. Sign in to an existing portal and add this account type first.");
+          setLoading(false);
+          return;
+        }
       }
       // A client-side navigate here (not a hard window.location.href reload)
       // — AuthContext's onAuthStateChange listener already picks up the new
