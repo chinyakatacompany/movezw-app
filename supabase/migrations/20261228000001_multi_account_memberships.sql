@@ -118,6 +118,7 @@ declare
   v_phone text := nullif(regexp_replace(coalesce(p_phone, ''), '[^0-9+]', '', 'g'), '');
   v_full_name text := nullif(trim(coalesce(p_full_name, '')), '');
   v_profile public.profiles;
+  v_already_registered boolean := false;
 begin
   if v_uid is null then
     raise exception 'Authentication required' using errcode = '28000';
@@ -183,6 +184,11 @@ begin
       terms_accepted_at = coalesce(terms_accepted_at, now())
   where id = v_uid;
 
+  select exists (
+    select 1 from public.account_memberships
+    where user_id = v_uid and role = p_role
+  ) into v_already_registered;
+
   insert into public.account_memberships(user_id, role)
   values (v_uid, p_role)
   on conflict (user_id, role) do nothing;
@@ -190,10 +196,7 @@ begin
   return jsonb_build_object(
     'success', true,
     'role', p_role,
-    'already_registered', exists (
-      select 1 from public.account_memberships
-      where user_id = v_uid and role = p_role
-    )
+    'already_registered', v_already_registered
   );
 end;
 $function$;
@@ -460,6 +463,79 @@ $function$;
 
 revoke all on function public.fn_all_customer_ids() from public, anon, authenticated;
 grant execute on function public.fn_all_customer_ids() to service_role;
+
+-- Notify administrators when an existing identity adds a Driver portal.
+-- The original profile trigger already covers initial driver signups.
+create or replace function public.notify_admins_on_driver_membership()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  if new.role <> 'driver' then return new; end if;
+  if exists (
+    select 1 from public.profiles p
+    where p.id = new.user_id and p.role::text = 'driver'
+  ) then
+    return new;
+  end if;
+
+  insert into public.notifications(user_id, type, title, message, link)
+  select p.id, 'driver_registered', 'New driver account added',
+    coalesce(nullif(trim(owner.full_name), ''), 'A user') ||
+      ' added a Driver account to an existing MoveZW identity.',
+    '/admin/users'
+  from public.profiles p
+  cross join public.profiles owner
+  where owner.id = new.user_id
+    and p.role::text = 'admin'
+    and not coalesce(p.is_suspended, false)
+    and p.deleted_at is null;
+
+  return new;
+end;
+$function$;
+
+drop trigger if exists trg_notify_admins_on_driver_membership on public.account_memberships;
+create trigger trg_notify_admins_on_driver_membership
+after insert on public.account_memberships
+for each row execute function public.notify_admins_on_driver_membership();
+
+create or replace function public.admin_user_directory()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  if not exists (
+    select 1 from public.profiles p
+    where p.id = auth.uid() and p.role::text = 'admin'
+      and not coalesce(p.is_suspended, false) and p.deleted_at is null
+  ) then
+    raise exception 'Administrator access required';
+  end if;
+
+  return (
+    select coalesce(
+      jsonb_agg(
+        to_jsonb(p) || jsonb_build_object(
+          'email', u.email,
+          'email_confirmed_at', u.email_confirmed_at,
+          'account_roles', coalesce((
+            select jsonb_agg(m.role order by m.role)
+            from public.account_memberships m where m.user_id = p.id
+          ), '[]'::jsonb)
+        ) order by p.created_at desc
+      ),
+      '[]'::jsonb
+    )
+    from public.profiles p
+    join auth.users u on u.id = p.id
+  );
+end;
+$function$;
 
 -- Fleet notifications are sent to approved fleet owners by membership.
 create or replace function public.enqueue_fleet_job_alerts()
