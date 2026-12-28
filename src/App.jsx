@@ -37,6 +37,7 @@ import BusinessLiveTracking from '@/pages/BusinessLiveTracking';
 import BusinessSettings from '@/pages/BusinessSettings';
 import BusinessDashboard from '@/pages/BusinessDashboard';
 import BusinessJobs from '@/pages/BusinessJobs';
+import BusinessJobAssignments from '@/pages/BusinessJobAssignments';
 import BusinessExpenses from '@/pages/BusinessExpenses';
 import BusinessWallet from '@/pages/BusinessWallet';
 import FleetApprovalStatus from '@/pages/FleetApprovalStatus';
@@ -219,6 +220,9 @@ const AuthenticatedApp = () => {
           } />
           <Route path="/business/jobs" element={
             <RoleGuard allow={["fleet_owner"]} requireActiveBusiness><BusinessJobs /></RoleGuard>
+          } />
+          <Route path="/business/assignments" element={
+            <RoleGuard allow={["fleet_owner"]} requireActiveBusiness><BusinessJobAssignments /></RoleGuard>
           } />
           <Route path="/business/drivers" element={
             <RoleGuard allow={["fleet_owner"]} requireActiveBusiness><BusinessDrivers /></RoleGuard>
