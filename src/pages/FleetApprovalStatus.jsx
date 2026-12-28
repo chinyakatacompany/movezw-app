@@ -80,7 +80,7 @@ export default function FleetApprovalStatus() {
           <Button type="button" onClick={loadApplication} disabled={loading}>
             Check application status
           </Button>
-          <Button type="button" variant="outline" onClick={() => navigate("/")}>
+          <Button type="button" variant="outline" onClick={() => navigate("/landing")}>
             Return to MoveZW
           </Button>
         </div>
