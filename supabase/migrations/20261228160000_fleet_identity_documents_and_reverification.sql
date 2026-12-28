@@ -5,26 +5,6 @@ alter table public.businesses
   add column if not exists documents_verified_at timestamptz,
   add column if not exists documents_verified_by_id uuid;
 
--- New applications must include the owner ID image, selfie, and company
--- registration document. NOT VALID preserves historical rows but enforces
--- the requirement for every new or subsequently updated row.
-do $$
-begin
-  if not exists (
-    select 1 from pg_constraint
-    where conrelid = 'public.businesses'::regclass
-      and conname = 'businesses_fleet_documents_required'
-  ) then
-    alter table public.businesses
-      add constraint businesses_fleet_documents_required
-      check (
-        national_id_path is not null
-        and profile_photo_path is not null
-        and registration_doc_path is not null
-      ) not valid;
-  end if;
-end $$;
-
 -- The status column is a business_status enum. Explicit casts avoid CASE
 -- expressions being inferred as text by PostgreSQL.
 create or replace function public.enforce_fleet_business_approval()
@@ -36,6 +16,13 @@ as $function$
 declare
   v_resubmission boolean := false;
 begin
+  if tg_op = 'INSERT' and (
+    new.national_id_path is null or new.profile_photo_path is null or new.registration_doc_path is null
+  ) then
+    raise exception 'National ID image, fleet manager selfie, and company registration document are compulsory.'
+      using errcode = '22023';
+  end if;
+
   if auth.uid() is null or public.is_admin() then
     return new;
   end if;
@@ -63,6 +50,13 @@ begin
       and new.reviewed_by_id is null
       and new.reviewed_at is null
       and new.review_note is null;
+
+    if v_resubmission and (
+      new.national_id_path is null or new.profile_photo_path is null or new.registration_doc_path is null
+    ) then
+      raise exception 'National ID image, fleet manager selfie, and company registration document are compulsory.'
+        using errcode = '22023';
+    end if;
 
     if (new.status is distinct from old.status and not v_resubmission)
        or (new.reviewed_by_id is distinct from old.reviewed_by_id and not v_resubmission)
