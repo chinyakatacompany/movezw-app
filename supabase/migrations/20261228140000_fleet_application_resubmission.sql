@@ -115,7 +115,7 @@ begin
   update public.businesses
   set owner_name = trim(p_owner_name),
       company_name = trim(p_company_name),
-      industry = coalesce(nullif(trim(p_industry), ''), 'Logistics'),
+      industry = coalesce(nullif(trim(p_industry), ''), 'Logistics')::public.business_industry,
       contact_email = trim(p_contact_email),
       contact_phone = nullif(trim(p_contact_phone), ''),
       address = nullif(trim(p_address), ''),
