@@ -10,6 +10,11 @@ export function useSiteContent() {
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
+    if (import.meta.env.DEV && import.meta.env.VITE_FLEET_DEMO_ONLY === "true") {
+      setLoaded(true);
+      return;
+    }
+
     let active = true;
     supabase
       .from("site_content")

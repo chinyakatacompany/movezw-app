@@ -4,16 +4,16 @@ import { supabase } from "@/api/supabaseClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Mail, Lock, Loader2, User, Phone, ShoppingBag, Truck, Check, Eye, EyeOff } from "lucide-react";
+import { Mail, Lock, Loader2, User, Phone, ShoppingBag, Truck, Building2, Check, Eye, EyeOff } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
 import { cn, getErrorMessage } from "@/lib/utils";
 import { useDocumentMeta } from "@/lib/useDocumentMeta";
 
 const LOGIN_ROLE_STORAGE_KEY = "movezw_login_role";
-const isLoginRole = (value) => value === "customer" || value === "driver";
+const isLoginRole = (value) => ["customer", "driver", "fleet_owner"].includes(value);
 
 export default function Login() {
-  useDocumentMeta("Log In | MoveZW", "Log in to your MoveZW account to book transport or manage your driver profile.");
+  useDocumentMeta("Log In | MoveZW", "Log in to your MoveZW account to book transport, drive, or manage your fleet.");
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const emailConfirmed = searchParams.get("confirmed") === "1";
@@ -34,6 +34,7 @@ export default function Login() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [customerEmailLogin, setCustomerEmailLogin] = useState(false);
 
   const selectAccountType = (role) => {
     if (!isLoginRole(role)) return;
@@ -58,6 +59,48 @@ export default function Login() {
       setError(getErrorMessage(error));
       setLoading(false);
     } else {
+      const { data: authData } = await supabase.auth.getUser();
+      const addingRoleAfterEmailVerification = searchParams.get("add") === "1"
+        && ["driver", "fleet_owner"].includes(accountType);
+
+      if (addingRoleAfterEmailVerification) {
+        const { data: profile, error: profileError } = await supabase
+          .from("profiles")
+          .select("full_name, phone")
+          .eq("id", authData.user.id)
+          .maybeSingle();
+        if (profileError || !profile) {
+          await supabase.auth.signOut();
+          setError("We could not load your existing Customer profile. Please contact MoveZW support.");
+          setLoading(false);
+          return;
+        }
+        const { error: addError } = await supabase.rpc("register_my_account_role", {
+          p_role: accountType,
+          p_phone: profile.phone || "",
+          p_full_name: profile.full_name || authData.user.user_metadata?.full_name || "",
+          p_terms_accepted: true,
+        });
+        if (addError) {
+          await supabase.auth.signOut();
+          setError(getErrorMessage(addError));
+          setLoading(false);
+          return;
+        }
+        localStorage.setItem(LOGIN_ROLE_STORAGE_KEY, accountType);
+      } else {
+        const { data: memberships, error: membershipError } = await supabase
+          .from("account_memberships")
+          .select("role")
+          .eq("user_id", authData.user.id);
+        if (!membershipError && Array.isArray(memberships)
+            && !memberships.some((membership) => membership.role === accountType)) {
+          await supabase.auth.signOut();
+          setError("This login does not have the selected portal yet. Sign in to an existing portal and add this account type first.");
+          setLoading(false);
+          return;
+        }
+      }
       // A client-side navigate here (not a hard window.location.href reload)
       // — AuthContext's onAuthStateChange listener already picks up the new
       // session reactively, so a full reload just adds a flash of the old
@@ -99,7 +142,7 @@ export default function Login() {
 
   return (
     <AuthLayout
-      icon={accountType === "driver" ? Truck : ShoppingBag}
+      icon={accountType === "driver" ? Truck : accountType === "fleet_owner" ? Building2 : ShoppingBag}
       title="Welcome back"
       subtitle="Log in to your account"
       showInstall
@@ -113,7 +156,7 @@ export default function Login() {
       }
     >
       <div className="mb-5">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-3">
           <button type="button" onClick={() => selectAccountType("customer")}
             aria-pressed={accountType === "customer"}
             className={cn("relative rounded-xl border-2 p-3 text-left transition-all",
@@ -130,6 +173,14 @@ export default function Login() {
             <p className="text-sm font-semibold">Driver</p>
             {accountType === "driver" && <Check className="w-4 h-4 text-primary absolute top-2 right-2" />}
           </button>
+          <button type="button" onClick={() => selectAccountType("fleet_owner")}
+            aria-pressed={accountType === "fleet_owner"}
+            className={cn("relative rounded-xl border-2 p-3 text-left transition-all",
+              accountType === "fleet_owner" ? "border-primary bg-primary/5 ring-2 ring-primary/20" : "border-border hover:border-primary/40")}>
+            <Building2 className={cn("w-5 h-5 mb-1.5", accountType === "fleet_owner" ? "text-primary" : "text-muted-foreground")} />
+            <p className="text-sm font-semibold">Fleet Management</p>
+            {accountType === "fleet_owner" && <Check className="w-4 h-4 text-primary absolute top-2 right-2" />}
+          </button>
         </div>
       </div>
 
@@ -139,20 +190,22 @@ export default function Login() {
         </div>
       )}
 
-      {emailConfirmed && accountType === "driver" && (
+      {emailConfirmed && accountType !== "customer" && (
         <div
           className="mb-4 flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"
           role="status"
         >
           <Check className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Your email has been confirmed. Log in to your driver account.</span>
+          <span>{`Your email has been confirmed. Log in to your ${accountType === "fleet_owner" ? "Fleet Management" : "driver"} account.`}</span>
         </div>
       )}
 
       {accountType === "customer" ? (
-        <form onSubmit={handleCustomerSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="name">Full name</Label>
+        <form onSubmit={customerEmailLogin ? handleDriverSubmit : handleCustomerSubmit} className="space-y-4">
+          {!customerEmailLogin && (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="name">Full name</Label>
             <div className="relative">
               <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
@@ -182,7 +235,39 @@ export default function Login() {
                 required
               />
             </div>
-          </div>
+              </div>
+            </>
+          )}
+          {customerEmailLogin && (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="customer-email">Email</Label>
+                <Input
+                  id="customer-email"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="h-12"
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="customer-password">Password</Label>
+                <Input
+                  id="customer-password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="h-12"
+                  required
+                />
+              </div>
+            </>
+          )}
           <Button type="submit" className="w-full h-12 font-medium" disabled={loading}>
             {loading ? (
               <>
@@ -193,6 +278,13 @@ export default function Login() {
               "Log in"
             )}
           </Button>
+          <button
+            type="button"
+            onClick={() => setCustomerEmailLogin((enabled) => !enabled)}
+            className="w-full text-xs font-medium text-primary hover:underline"
+          >
+            {customerEmailLogin ? "Use name and phone instead" : "Log in with email and password"}
+          </button>
         </form>
       ) : (
         <form onSubmit={handleDriverSubmit} className="space-y-4">

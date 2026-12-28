@@ -1,0 +1,16 @@
+-- FLEET OWNER REGISTRATION DRAFT INDEX — NOT A PRODUCTION MIGRATION.
+--
+-- The enum addition and functions that reference the new enum value MUST be
+-- separate migration transactions. PostgreSQL cannot use a newly added enum
+-- label until the transaction that adds it has committed.
+--
+-- After reconciling migration history and verifying the live schema, create
+-- proper timestamped migrations and review them against a disposable local DB:
+--   1. fleet_owner_registration_01_enum.sql
+--   2. fleet_management_03_schema.sql
+--   3. fleet_owner_registration_02_functions.sql
+--
+-- The schema must exist before the registration functions attach their
+-- businesses trigger. The enum must commit before functions cast fleet_owner.
+-- These files are drafts only; do not run them against MoveZW-v2 until the
+-- migration history and schema are reconciled. No data reset is required.

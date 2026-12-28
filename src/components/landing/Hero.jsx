@@ -1,7 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { ArrowRight, Truck, Star, ShieldCheck } from "lucide-react";
+import { ArrowRight, Truck, Building2, Star, ShieldCheck } from "lucide-react";
 import { useSiteContent } from "@/lib/siteContent";
 import PwaInstallButton from "@/components/PwaInstallButton";
 import PlayStoreLink from "@/components/PlayStoreLink";
@@ -40,6 +40,12 @@ export default function Hero() {
               <Button size="lg" variant="outline" className="w-full sm:w-auto h-12 px-7 text-base">
                 <Truck className="w-4 h-4" />
                 {t("landing.hero.cta_driver", "Become a Driver")}
+              </Button>
+            </Link>
+            <Link to="/register?role=fleet_owner">
+              <Button size="lg" variant="outline" className="w-full sm:w-auto h-12 px-7 text-base">
+                <Building2 className="w-4 h-4" />
+                Manage Fleet
               </Button>
             </Link>
           </div>
