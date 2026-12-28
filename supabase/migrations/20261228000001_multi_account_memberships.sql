@@ -51,6 +51,13 @@ where p.role::text <> 'admin'
 on conflict (user_id, role) do nothing;
 
 insert into public.account_memberships(user_id, role)
+select distinct r.customer_id, 'customer'
+from public.transport_requests r
+join public.profiles p on p.id = r.customer_id
+where r.customer_id is not null and p.role::text <> 'admin'
+on conflict (user_id, role) do nothing;
+
+insert into public.account_memberships(user_id, role)
 select distinct b.owner_id, 'fleet_owner'
 from public.businesses b
 join public.profiles p on p.id = b.owner_id
@@ -143,6 +150,12 @@ begin
 
   if v_profile.role::text = 'admin' then
     raise exception 'Administrator accounts cannot add Customer, Driver, or Fleet Management memberships.' using errcode = '42501';
+  end if;
+
+  if v_profile.phone is not null
+     and regexp_replace(v_profile.phone, '[^0-9]', '', 'g')
+         <> regexp_replace(v_phone, '[^0-9]', '', 'g') then
+    raise exception 'Use the phone number already linked to this MoveZW identity.' using errcode = '22023';
   end if;
 
   select u.email_confirmed_at into v_email_confirmed_at
@@ -352,6 +365,101 @@ create policy record_own_view on public.driver_job_views
       where r.id = driver_job_views.request_id
     )
   );
+
+-- Customer/driver group-call recipients must hold the selected membership.
+create or replace function public.start_admin_group(p_users uuid[], p_audience text)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_room_id uuid;
+  v_recipients uuid[];
+begin
+  if not exists (
+    select 1 from public.profiles p
+    where p.id = auth.uid() and p.role::text = 'admin'
+      and not coalesce(p.is_suspended, false) and p.deleted_at is null
+  ) then
+    raise exception 'Active administrator required';
+  end if;
+
+  select array_agg(distinct x) into v_recipients from unnest(p_users) x;
+  if coalesce(cardinality(v_recipients), 0) not between 1 and 5
+     or p_audience not in ('driver', 'customer') then
+    raise exception 'Choose one to five drivers or customers';
+  end if;
+
+  if (
+    select count(*)
+    from public.account_memberships m
+    join public.profiles p on p.id = m.user_id
+    where m.user_id = any(v_recipients)
+      and m.role = p_audience
+      and not coalesce(p.is_suspended, false)
+      and p.deleted_at is null
+  ) <> cardinality(v_recipients) then
+    raise exception 'Recipients must be active users of the selected role';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended(auth.uid()::text, 0));
+
+  if exists (
+    select 1 from public.admin_call_rooms r
+    join public.admin_call_members m on m.room_id = r.id
+    where m.user_id = auth.uid()
+      and m.state in ('joined', 'invited')
+      and r.ended_at is null and r.expires_at > now()
+      and ((m.state = 'invited' and r.invite_until > now())
+        or r.last_seen_at > now() - interval '45 seconds')
+  ) then
+    raise exception 'Finish the current group call first';
+  end if;
+
+  insert into public.admin_call_rooms(host_id, audience)
+  values (auth.uid(), p_audience)
+  returning id into v_room_id;
+
+  insert into public.admin_call_members(room_id, user_id, display_name)
+  select v_room_id, p.id,
+    coalesce(nullif(p.full_name, ''), 'Participant')
+  from public.profiles p
+  where p.id = any(v_recipients) or p.id = auth.uid();
+
+  insert into public.notifications(user_id, type, title, message, link)
+  select p.id, 'admin_group_call', 'MoveZW group call',
+    'An administrator invited you to a group audio call. Open MoveZW to join or decline.',
+    case when p_audience = 'driver' then '/driver' else '/customer' end || '?group=' || v_room_id
+  from public.profiles p
+  where p.id = any(v_recipients);
+
+  return v_room_id;
+end;
+$function$;
+
+revoke all on function public.start_admin_group(uuid[], text) from public, anon;
+grant execute on function public.start_admin_group(uuid[], text) to authenticated;
+
+-- Internal customer ID enumeration remains service-role only, but now includes
+-- every identity with a Customer membership.
+create or replace function public.fn_all_customer_ids()
+returns table(id uuid)
+language sql
+security definer
+set search_path = ''
+as $function$
+  select m.user_id
+  from public.account_memberships m
+  join public.profiles p on p.id = m.user_id
+  where m.role = 'customer'
+    and p.role::text <> 'admin'
+    and not coalesce(p.is_suspended, false)
+    and p.deleted_at is null;
+$function$;
+
+revoke all on function public.fn_all_customer_ids() from public, anon, authenticated;
+grant execute on function public.fn_all_customer_ids() to service_role;
 
 -- Fleet notifications are sent to approved fleet owners by membership.
 create or replace function public.enqueue_fleet_job_alerts()
