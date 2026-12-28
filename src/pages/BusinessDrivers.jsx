@@ -94,7 +94,10 @@ export default function BusinessDrivers() {
       if (insertError) throw insertError;
       setForm(EMPTY_FORM); setShowAdd(false); await load();
       const { data: inviteResult, error: inviteError } = await supabase.functions.invoke("fleet-driver-invite", { body: { business_id: business.id, roster_id: created.id } });
-      if (inviteError || inviteResult?.error) throw new Error(inviteError?.message || inviteResult.error);
+      if (inviteError || inviteResult?.error) {
+        toast({ title: "Driver registered, but invitation email was not sent", description: inviteError?.message || inviteResult.error, variant: "destructive" });
+        return;
+      }
       toast({ title: inviteResult?.email_sent ? "Driver invitation email sent" : "Driver added to fleet", description: inviteResult?.message || "The driver can now link their MoveZW account." });
     } catch (saveError) { toast({ title: "Could not add driver", description: saveError.message, variant: "destructive" }); }
     finally { setSaving(false); }
