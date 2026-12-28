@@ -60,9 +60,17 @@ begin
   return query
     select r.*
       from public.transport_requests r
-      join public.offers o on o.request_id = r.id
-     where o.is_fleet_assignment
-       and o.fleet_business_id = p_business_id
+     where exists (
+       select 1
+         from public.offers o
+        where o.request_id = r.id
+          and o.is_fleet_assignment
+          and o.fleet_business_id = p_business_id
+          and (
+            o.id = r.accepted_offer_id
+            or (r.status::text = 'open' and o.status::text = 'pending')
+          )
+     )
      order by r.created_at desc
      limit 200;
 end;
