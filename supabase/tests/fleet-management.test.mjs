@@ -429,6 +429,17 @@ test('delegated fleet managers retain their driver role and receive only busines
     assert.equal((await db.query('select count(*)::int as count from public.my_fleet_businesses()')).rows[0].count, 1);
     assert.equal((await db.query('select role::text as role from public.profiles where id = $1', [userIds.driver])).rows[0].role, 'driver');
 
+    const roster = (await db.query(
+      "insert into public.fleet_driver_roster(business_id, owner_id, full_name, invite_email, vehicle_type, status) values ($1, $2, 'Driver Manager Test', 'driver@example.test', 'Truck', 'active') returning id",
+      [businessId, userIds.fleetOwner],
+    )).rows[0];
+    assert.ok(roster.id);
+    assert.equal((await db.query('select count(*)::int as count from public.fleet_eligible_drivers()')).rows[0].count, 1);
+    await assert.rejects(
+      db.query('select public.invite_fleet_manager($1, $2)', [businessId, 'another@example.test']),
+      /Only the fleet owner can invite a manager/,
+    );
+
     await assert.rejects(
       db.query('select public.invite_fleet_manager($1, $2)', [businessId, 'admin@example.test']),
       /Platform administrators cannot be fleet managers/,
