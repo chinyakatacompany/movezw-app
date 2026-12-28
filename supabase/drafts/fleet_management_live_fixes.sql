@@ -96,7 +96,12 @@ declare
 begin
   select b.id into v_business_id
     from public.businesses b
-   where b.owner_id = auth.uid() and b.status::text = 'active'
+   where b.status::text = 'active'
+     and (b.owner_id = auth.uid() or exists (
+       select 1 from public.fleet_business_members m
+       where m.business_id = b.id and m.user_id = auth.uid()
+         and m.status = 'active' and m.member_role = 'manager'
+     ))
    order by b.created_at desc limit 1;
   if v_business_id is null then raise exception 'An approved fleet account is required'; end if;
 
@@ -145,7 +150,12 @@ begin
   if p_eta_minutes is not null and p_eta_minutes <= 0 then raise exception 'Enter a valid arrival time'; end if;
 
   select * into v_business from public.businesses
-   where owner_id = auth.uid() and status::text = 'active'
+   where status::text = 'active'
+     and (owner_id = auth.uid() or exists (
+       select 1 from public.fleet_business_members m
+       where m.business_id = businesses.id and m.user_id = auth.uid()
+         and m.status = 'active' and m.member_role = 'manager'
+     ))
    order by created_at desc limit 1;
   if v_business.id is null then raise exception 'An approved fleet account is required'; end if;
 
