@@ -68,6 +68,19 @@ export default function BusinessDrivers() {
   }, [drivers, filter, search]);
   const selected = filtered.find((d) => d.roster_id === selectedId) || filtered[0] || null;
 
+  const resendInvitation = async (driver) => {
+    try {
+      const { data, error: inviteError } = await supabase.functions.invoke("fleet-driver-invite", {
+        body: { business_id: business.id, roster_id: driver.roster_id },
+      });
+      if (inviteError || data?.error) throw new Error(inviteError?.message || data.error);
+      toast({ title: data?.email_sent ? "Invitation email sent" : "Driver already linked", description: data?.message || "The driver invitation has been processed." });
+      await load();
+    } catch (inviteError) {
+      toast({ title: "Invitation email was not sent", description: inviteError.message, variant: "destructive" });
+    }
+  };
+
   const addDriver = async (event) => {
     event.preventDefault();
     if (!business || !form.full_name.trim() || !form.invite_email.trim()) return;
@@ -144,6 +157,7 @@ export default function BusinessDrivers() {
             </div>
             <Button variant="outline" className="mt-5 w-full border-[#1e2f5e] text-[#1e2f5e] hover:bg-blue-50" disabled={!selected.vehicle_id}
               onClick={() => navigate(`/business/tracking?vehicle=${selected.vehicle_id}`)}>Track assigned vehicle <ArrowRight className="ml-2 h-4 w-4" /></Button>
+            {!selected.linked_user_id && selected.invite_email && <Button variant="outline" className="mt-2 w-full border-[#2363d8] text-[#2363d8]" onClick={() => resendInvitation(selected)}>Resend driver invitation email</Button>}
           </> : <div className="py-10 text-center text-sm text-slate-500"><UserRound className="mx-auto mb-2 h-7 w-7" />Select a driver to view their details.</div>}
         </aside>
       </div>
