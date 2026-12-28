@@ -17,6 +17,7 @@ import ProtectedRoute from '@/components/ProtectedRoute';
 import RoleGuard from '@/components/RoleGuard';
 import AppLayout from '@/components/AppLayout';
 import AdminLayout from '@/components/AdminLayout';
+import BusinessLayout from '@/components/BusinessLayout';
 import Landing from '@/pages/Landing';
 import Login from '@/pages/Login';
 import Register from '@/pages/Register';
@@ -197,7 +198,7 @@ const AuthenticatedApp = () => {
         </Route>
       </Route>
 
-      {/* Fleet Management account setup and approval status */}
+      {/* Fleet Management account setup and approved portal */}
       <Route element={
         <ProtectedRoute unauthenticatedElement={<Navigate to="/login" replace />} />}>
         <Route path="/business/onboarding" element={
@@ -208,24 +209,14 @@ const AuthenticatedApp = () => {
         } />
         <Route path="/business" element={
           <RoleGuard allow={["fleet_owner"]} requireActiveBusiness>
-            <BusinessDashboard />
+            <BusinessLayout />
           </RoleGuard>
-        } />
-        <Route path="/business/jobs" element={
-          <RoleGuard allow={["fleet_owner"]} requireActiveBusiness>
-            <BusinessJobs />
-          </RoleGuard>
-        } />
-        <Route path="/business/expenses" element={
-          <RoleGuard allow={["fleet_owner"]} requireActiveBusiness>
-            <BusinessExpenses />
-          </RoleGuard>
-        } />
-        <Route path="/business/wallet" element={
-          <RoleGuard allow={["fleet_owner"]} requireActiveBusiness>
-            <BusinessWallet />
-          </RoleGuard>
-        } />
+        }>
+          <Route index element={<BusinessDashboard />} />
+          <Route path="jobs" element={<BusinessJobs />} />
+          <Route path="expenses" element={<BusinessExpenses />} />
+          <Route path="wallet" element={<BusinessWallet />} />
+        </Route>
       </Route>
 
       {/* Chat (full-screen, no app shell) */}
