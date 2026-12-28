@@ -13,7 +13,7 @@ const nav = [
   { to: "/admin/issues", label: "Issues", icon: AlertTriangle },
   { to: "/admin/analytics", label: "Analytics", icon: TrendingUp },
   { to: "/admin/verification", label: "Driver Verification", icon: BadgeCheck },
-  { to: "/admin/fleet-applications", label: "Fleet Applications", icon: Building2 },
+  { to: "/admin/fleet-applications", label: "Fleet Managers", icon: Building2 },
   { to: "/admin/fleet-subscriptions", label: "Fleet Subscriptions", icon: CreditCard },
   { to: "/admin/users", label: "User Management", icon: Users },
   { to: "/admin/jobs", label: "Job Management", icon: Package },

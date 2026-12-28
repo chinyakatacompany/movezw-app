@@ -34,6 +34,7 @@ export default function Login() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [customerEmailLogin, setCustomerEmailLogin] = useState(false);
 
   const selectAccountType = (role) => {
     if (!isLoginRole(role)) return;
@@ -58,6 +59,48 @@ export default function Login() {
       setError(getErrorMessage(error));
       setLoading(false);
     } else {
+      const { data: authData } = await supabase.auth.getUser();
+      const addingRoleAfterEmailVerification = searchParams.get("add") === "1"
+        && ["driver", "fleet_owner"].includes(accountType);
+
+      if (addingRoleAfterEmailVerification) {
+        const { data: profile, error: profileError } = await supabase
+          .from("profiles")
+          .select("full_name, phone")
+          .eq("id", authData.user.id)
+          .maybeSingle();
+        if (profileError || !profile) {
+          await supabase.auth.signOut();
+          setError("We could not load your existing Customer profile. Please contact MoveZW support.");
+          setLoading(false);
+          return;
+        }
+        const { error: addError } = await supabase.rpc("register_my_account_role", {
+          p_role: accountType,
+          p_phone: profile.phone || "",
+          p_full_name: profile.full_name || authData.user.user_metadata?.full_name || "",
+          p_terms_accepted: true,
+        });
+        if (addError) {
+          await supabase.auth.signOut();
+          setError(getErrorMessage(addError));
+          setLoading(false);
+          return;
+        }
+        localStorage.setItem(LOGIN_ROLE_STORAGE_KEY, accountType);
+      } else {
+        const { data: memberships, error: membershipError } = await supabase
+          .from("account_memberships")
+          .select("role")
+          .eq("user_id", authData.user.id);
+        if (!membershipError && Array.isArray(memberships)
+            && !memberships.some((membership) => membership.role === accountType)) {
+          await supabase.auth.signOut();
+          setError("This login does not have the selected portal yet. Sign in to an existing portal and add this account type first.");
+          setLoading(false);
+          return;
+        }
+      }
       // A client-side navigate here (not a hard window.location.href reload)
       // — AuthContext's onAuthStateChange listener already picks up the new
       // session reactively, so a full reload just adds a flash of the old
@@ -158,9 +201,11 @@ export default function Login() {
       )}
 
       {accountType === "customer" ? (
-        <form onSubmit={handleCustomerSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="name">Full name</Label>
+        <form onSubmit={customerEmailLogin ? handleDriverSubmit : handleCustomerSubmit} className="space-y-4">
+          {!customerEmailLogin && (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="name">Full name</Label>
             <div className="relative">
               <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
@@ -190,7 +235,39 @@ export default function Login() {
                 required
               />
             </div>
-          </div>
+              </div>
+            </>
+          )}
+          {customerEmailLogin && (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="customer-email">Email</Label>
+                <Input
+                  id="customer-email"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="h-12"
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="customer-password">Password</Label>
+                <Input
+                  id="customer-password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="h-12"
+                  required
+                />
+              </div>
+            </>
+          )}
           <Button type="submit" className="w-full h-12 font-medium" disabled={loading}>
             {loading ? (
               <>
@@ -201,6 +278,13 @@ export default function Login() {
               "Log in"
             )}
           </Button>
+          <button
+            type="button"
+            onClick={() => setCustomerEmailLogin((enabled) => !enabled)}
+            className="w-full text-xs font-medium text-primary hover:underline"
+          >
+            {customerEmailLogin ? "Use name and phone instead" : "Log in with email and password"}
+          </button>
         </form>
       ) : (
         <form onSubmit={handleDriverSubmit} className="space-y-4">

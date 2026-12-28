@@ -16,6 +16,7 @@ import ScrollToTop from './components/ScrollToTop';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import RoleGuard from '@/components/RoleGuard';
 import AppLayout from '@/components/AppLayout';
+import AccountPortalSwitcher from '@/components/AccountPortalSwitcher';
 import AdminLayout from '@/components/AdminLayout';
 import Landing from '@/pages/Landing';
 import Login from '@/pages/Login';
@@ -116,6 +117,7 @@ const AuthenticatedApp = () => {
   // Render the main app
   return (
     <>
+    <div className="fixed right-3 top-3 z-50"><AccountPortalSwitcher /></div>
     <DriverLocationNotice />
     <DriverLocationPing />
     <NativePushRegistration />
@@ -201,7 +203,7 @@ const AuthenticatedApp = () => {
       <Route element={
         <ProtectedRoute unauthenticatedElement={<Navigate to="/login" replace />} />}>
         <Route path="/business/onboarding" element={
-          <RoleGuard allow={["fleet_owner"]} requireNoBusiness><BusinessOnboarding /></RoleGuard>
+          <RoleGuard allow={["fleet_owner"]}><BusinessOnboarding /></RoleGuard>
         } />
         <Route path="/business/pending" element={
           <RoleGuard allow={["fleet_owner"]}><FleetApprovalStatus /></RoleGuard>

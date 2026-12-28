@@ -1,5 +1,5 @@
 import EmailConfirmationHelp from "@/components/EmailConfirmationHelp";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { supabase } from "@/api/supabaseClient";
 import { Button } from "@/components/ui/button";
@@ -37,12 +37,88 @@ export default function Register() {
   // /login instead of wherever the person was before /register.
   const done = location.state?.justRegistered === true;
   const [agreedToTerms, setAgreedToTerms] = useState(false);
+  const [isAddingMembership, setIsAddingMembership] = useState(false);
+  const [isAnonymousAccount, setIsAnonymousAccount] = useState(false);
+  const [membershipConfirmationSent, setMembershipConfirmationSent] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    supabase.auth.getUser().then(async ({ data }) => {
+      if (!active || !data?.user) return;
+      setIsAddingMembership(true);
+      setIsAnonymousAccount(Boolean(data.user.is_anonymous));
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("full_name, phone")
+        .eq("id", data.user.id)
+        .maybeSingle();
+      if (active && profile) {
+        setFullName(profile.full_name || "");
+        setPhone(profile.phone || "");
+      }
+    });
+    return () => { active = false; };
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
     if (!agreedToTerms) {
       setError("You must agree to the Terms of Service to create an account");
+      return;
+    }
+
+    // A signed-in person adds another portal to the same Auth identity.
+    // Anonymous legacy Customer accounts first upgrade to a verified email
+    // login, then finish the membership addition after email confirmation.
+    const { data: currentAuth } = await supabase.auth.getUser();
+    if (currentAuth?.user) {
+      setLoading(true);
+
+      if (currentAuth.user.is_anonymous && accountType !== "customer") {
+        if (password !== confirmPassword || password.length < 6) {
+          setLoading(false);
+          setError(password !== confirmPassword
+            ? "Passwords do not match"
+            : "Password must be at least 6 characters");
+          return;
+        }
+        const confirmationUrl = new URL(
+          accountType === "fleet_owner"
+            ? FLEET_OWNER_CONFIRMATION_REDIRECT_URL
+            : DRIVER_CONFIRMATION_REDIRECT_URL
+        );
+        confirmationUrl.searchParams.set("add", "1");
+        const { error: upgradeError } = await supabase.auth.updateUser(
+          { email, password },
+          { emailRedirectTo: confirmationUrl.toString() }
+        );
+        setLoading(false);
+        if (upgradeError) {
+          setError(getErrorMessage(upgradeError));
+          return;
+        }
+        setMembershipConfirmationSent(true);
+        return;
+      }
+
+      const { error: membershipError } = await supabase.rpc("register_my_account_role", {
+        p_role: accountType,
+        p_phone: phone,
+        p_full_name: fullName,
+        p_terms_accepted: agreedToTerms,
+      });
+      setLoading(false);
+      if (membershipError) {
+        setError(getErrorMessage(membershipError));
+        return;
+      }
+      localStorage.setItem("movezw_login_role", accountType);
+      window.location.href = accountType === "fleet_owner"
+        ? "/business/onboarding"
+        : accountType === "driver"
+          ? "/driver/onboarding"
+          : "/customer";
       return;
     }
 
@@ -165,6 +241,21 @@ export default function Register() {
     navigate("/register", { state: { justRegistered: true } });
   };
 
+  if (membershipConfirmationSent) {
+    return (
+      <AuthLayout icon={Mail} title="Verify your email" subtitle={`We sent a confirmation link to ${email}`}>
+        <div className="space-y-4 text-center">
+          <p className="text-sm text-muted-foreground">
+            Confirm this email address, then log in with the email and password you just created. MoveZW will attach the selected portal to your existing Customer identity.
+          </p>
+          <Button type="button" className="w-full h-12" onClick={() => navigate(`/login?role=${accountType}&add=1`)}>
+            Continue to login
+          </Button>
+        </div>
+      </AuthLayout>
+    );
+  }
+
   if (done) {
     return (
       <AuthLayout icon={Mail} title="Check your email" subtitle={`We sent a confirmation link to ${email}`}>
@@ -198,6 +289,13 @@ export default function Register() {
         </>
       }
     >
+      {isAddingMembership && (
+        <div className="mb-4 rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm text-foreground">
+          You are signed in. Adding another account type will attach it to this same MoveZW login; it will not create a second login.
+          {isAnonymousAccount && accountType !== "customer" && " Your Customer login needs a verified email and password before Driver or Fleet Management can be added."}
+        </div>
+      )}
+
       <div className="mb-5">
         <Label className="mb-2 block">I want to</Label>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -241,14 +339,14 @@ export default function Register() {
           <Label htmlFor="phone">Phone number</Label>
           <Input id="phone" type="tel" placeholder="0772 123 456" value={phone} onChange={(e) => setPhone(e.target.value)} className="h-12" required />
         </div>
-        {accountType !== "customer" && (
+        {accountType !== "customer" && (!isAddingMembership || isAnonymousAccount) && (
           <>
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className="pl-10 h-12" required />
-                {accountType === "fleet_owner" && <p className="mt-1 text-xs text-muted-foreground">Use a dedicated email for this separate Fleet Management account. You must verify it before fleet access can be reviewed.</p>}
+                {accountType === "fleet_owner" && <p className="mt-1 text-xs text-muted-foreground">Use an email address you can verify. If you already have a MoveZW login, sign in first and add Fleet Management to that same account.</p>}
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
