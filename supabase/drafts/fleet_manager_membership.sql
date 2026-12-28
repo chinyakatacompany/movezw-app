@@ -85,7 +85,7 @@ declare
   v_email text := lower(trim(p_email));
 begin
   if auth.uid() is null then raise exception 'Authentication required'; end if;
-  if v_email is null or v_email !~* '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$' then
+  if v_email is null or v_email !~* '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$' then
     raise exception 'Enter a valid email address';
   end if;
   if exists (
@@ -276,12 +276,27 @@ create policy fleet_driver_roster_read on public.fleet_driver_roster
 drop policy if exists fleet_driver_roster_insert on public.fleet_driver_roster;
 create policy fleet_driver_roster_insert on public.fleet_driver_roster
   for insert to authenticated
-  with check (public.fleet_business_access(business_id, true));
+  with check (
+    public.fleet_business_access(business_id, true)
+    and exists (select 1 from public.businesses b
+                where b.id = fleet_driver_roster.business_id
+                  and b.owner_id = fleet_driver_roster.owner_id)
+  );
 drop policy if exists fleet_driver_roster_update on public.fleet_driver_roster;
 create policy fleet_driver_roster_update on public.fleet_driver_roster
   for update to authenticated
-  using (public.fleet_business_access(business_id, true))
-  with check (public.fleet_business_access(business_id, true));
+  using (
+    public.fleet_business_access(business_id, true)
+    and exists (select 1 from public.businesses b
+                where b.id = fleet_driver_roster.business_id
+                  and b.owner_id = fleet_driver_roster.owner_id)
+  )
+  with check (
+    public.fleet_business_access(business_id, true)
+    and exists (select 1 from public.businesses b
+                where b.id = fleet_driver_roster.business_id
+                  and b.owner_id = fleet_driver_roster.owner_id)
+  );
 
 drop policy if exists fleet_expenses_owner_all on public.fleet_expenses;
 drop policy if exists fleet_expenses_read on public.fleet_expenses;
@@ -291,12 +306,27 @@ create policy fleet_expenses_read on public.fleet_expenses
 drop policy if exists fleet_expenses_insert on public.fleet_expenses;
 create policy fleet_expenses_insert on public.fleet_expenses
   for insert to authenticated
-  with check (public.fleet_business_access(business_id, true));
+  with check (
+    public.fleet_business_access(business_id, true)
+    and exists (select 1 from public.businesses b
+                where b.id = fleet_expenses.business_id
+                  and b.owner_id = fleet_expenses.owner_id)
+  );
 drop policy if exists fleet_expenses_update on public.fleet_expenses;
 create policy fleet_expenses_update on public.fleet_expenses
   for update to authenticated
-  using (public.fleet_business_access(business_id, true))
-  with check (public.fleet_business_access(business_id, true));
+  using (
+    public.fleet_business_access(business_id, true)
+    and exists (select 1 from public.businesses b
+                where b.id = fleet_expenses.business_id
+                  and b.owner_id = fleet_expenses.owner_id)
+  )
+  with check (
+    public.fleet_business_access(business_id, true)
+    and exists (select 1 from public.businesses b
+                where b.id = fleet_expenses.business_id
+                  and b.owner_id = fleet_expenses.owner_id)
+  );
 
 -- Keep the business profile itself owner/admin editable; members are not owners.
 drop policy if exists business_read on public.businesses;
