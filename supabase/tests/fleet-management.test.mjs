@@ -185,9 +185,14 @@ async function createFleetDb() {
     new URL('../drafts/fleet_owner_registration_02_functions.sql', import.meta.url),
     'utf8',
   );
+  const liveFixesSql = await readFile(
+    new URL('../drafts/fleet_management_live_fixes.sql', import.meta.url),
+    'utf8',
+  );
   await db.exec(enumSql);
   await db.exec(schemaSql);
   await db.exec(functionsSql);
+  await db.exec(liveFixesSql);
   return db;
 }
 
