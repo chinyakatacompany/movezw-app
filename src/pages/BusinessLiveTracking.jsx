@@ -77,7 +77,7 @@ export default function BusinessLiveTracking() {
   }, [live, selected, view]);
 
   const selectView = (next) => { setView(next); setSelected(null); setParams(next === "jobs" ? { view: "jobs" } : {}); };
-  const selectItem = (id) => { setSelected(id); setParams(view === "jobs" ? { view: "jobs", job: id } : { vehicle: id }); };
+  const selectItem = (id) => { setSelected(id); setParams(view === "jobs" ? (id ? { view: "jobs", job: id } : { view: "jobs" }) : (id ? { vehicle: id } : {})); };
 
   if (loading) return <div className="p-5"><LoadingScreen label="Loading live fleet tracking…" /></div>;
   if (error && !vehicles.length && !jobs.length) return <div className="p-5"><ErrorState message="We couldn't load fleet tracking." onRetry={() => { void load(); }} /></div>;
