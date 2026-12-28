@@ -80,7 +80,7 @@ export default function BusinessLayout() {
             <Link to="/messages" aria-label="Messages" className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-muted">
               <MessageCircle className="h-5 w-5" />
             </Link>
-            <Link to="/notifications" aria-label="Notifications" className="relative flex h-9 w-9 items-center justify-center rounded-full hover:bg-muted">
+            <Link to="/business/notifications" aria-label="Notifications" className="relative flex h-9 w-9 items-center justify-center rounded-full hover:bg-muted">
               <Bell className="h-5 w-5" />
               {unread > 0 && <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-white">{unread > 9 ? "9+" : unread}</span>}
             </Link>
