@@ -59,6 +59,18 @@ export default function Login() {
       setError(getErrorMessage(error));
       setLoading(false);
     } else {
+      const { data: authData } = await supabase.auth.getUser();
+      const { data: memberships, error: membershipError } = await supabase
+        .from("account_memberships")
+        .select("role")
+        .eq("user_id", authData.user.id);
+      if (!membershipError && Array.isArray(memberships)
+          && !memberships.some((membership) => membership.role === accountType)) {
+        await supabase.auth.signOut();
+        setError("This login does not have the selected portal yet. Sign in to an existing portal and add this account type first.");
+        setLoading(false);
+        return;
+      }
       // A client-side navigate here (not a hard window.location.href reload)
       // — AuthContext's onAuthStateChange listener already picks up the new
       // session reactively, so a full reload just adds a flash of the old
@@ -160,8 +172,10 @@ export default function Login() {
 
       {accountType === "customer" ? (
         <form onSubmit={customerEmailLogin ? handleDriverSubmit : handleCustomerSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="name">Full name</Label>
+          {!customerEmailLogin && (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="name">Full name</Label>
             <div className="relative">
               <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
@@ -191,7 +205,9 @@ export default function Login() {
                 required
               />
             </div>
-          </div>
+              </div>
+            </>
+          )}
           {customerEmailLogin && (
             <>
               <div className="space-y-2">
