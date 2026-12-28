@@ -16,11 +16,32 @@ as $function$
 declare
   v_resubmission boolean := false;
 begin
-  if tg_op = 'INSERT' and (
-    new.national_id_path is null or new.profile_photo_path is null or new.registration_doc_path is null
-  ) then
-    raise exception 'National ID image, fleet manager selfie, and company registration document are compulsory.'
-      using errcode = '22023';
+  if tg_op = 'INSERT' then
+    if new.national_id_path is null or new.profile_photo_path is null or new.registration_doc_path is null then
+      raise exception 'National ID image, fleet manager selfie, and company registration document are compulsory.'
+        using errcode = '22023';
+    end if;
+    if not exists (
+      select 1 from storage.objects o
+      where o.bucket_id = 'verification-docs'
+        and o.name = new.national_id_path
+        and o.owner = new.owner_id
+        and lower(coalesce(o.metadata->>'mimetype', '')) in ('image/jpeg', 'image/png', 'image/webp')
+    ) or not exists (
+      select 1 from storage.objects o
+      where o.bucket_id = 'verification-docs'
+        and o.name = new.profile_photo_path
+        and o.owner = new.owner_id
+        and lower(coalesce(o.metadata->>'mimetype', '')) in ('image/jpeg', 'image/png', 'image/webp')
+    ) or not exists (
+      select 1 from storage.objects o
+      where o.bucket_id = 'verification-docs'
+        and o.name = new.registration_doc_path
+        and o.owner = new.owner_id
+    ) then
+      raise exception 'Upload valid National ID and selfie images plus the company registration document before submitting.'
+        using errcode = '22023';
+    end if;
   end if;
 
   if auth.uid() is null or public.is_admin() then
@@ -53,8 +74,22 @@ begin
 
     if v_resubmission and (
       new.national_id_path is null or new.profile_photo_path is null or new.registration_doc_path is null
+      or not exists (
+        select 1 from storage.objects o where o.bucket_id = 'verification-docs'
+          and o.name = new.national_id_path and o.owner = new.owner_id
+          and lower(coalesce(o.metadata->>'mimetype', '')) in ('image/jpeg', 'image/png', 'image/webp')
+      )
+      or not exists (
+        select 1 from storage.objects o where o.bucket_id = 'verification-docs'
+          and o.name = new.profile_photo_path and o.owner = new.owner_id
+          and lower(coalesce(o.metadata->>'mimetype', '')) in ('image/jpeg', 'image/png', 'image/webp')
+      )
+      or not exists (
+        select 1 from storage.objects o where o.bucket_id = 'verification-docs'
+          and o.name = new.registration_doc_path and o.owner = new.owner_id
+      )
     ) then
-      raise exception 'National ID image, fleet manager selfie, and company registration document are compulsory.'
+      raise exception 'Upload valid National ID and selfie images plus the company registration document before resubmitting.'
         using errcode = '22023';
     end if;
 
@@ -134,6 +169,25 @@ begin
   end if;
   if p_profile_photo_path is not null and split_part(p_profile_photo_path, '/', 1) <> v_uid::text then
     raise exception 'Invalid profile selfie path.' using errcode = '42501';
+  end if;
+  if p_national_id_path is null or p_registration_doc_path is null or p_profile_photo_path is null then
+    raise exception 'Upload a new National ID image, profile selfie, and company registration document before resubmitting.'
+      using errcode = '22023';
+  end if;
+  if not exists (
+    select 1 from storage.objects o where o.bucket_id = 'verification-docs'
+      and o.name = p_national_id_path and o.owner = v_uid
+      and lower(coalesce(o.metadata->>'mimetype', '')) in ('image/jpeg', 'image/png', 'image/webp')
+  ) or not exists (
+    select 1 from storage.objects o where o.bucket_id = 'verification-docs'
+      and o.name = p_profile_photo_path and o.owner = v_uid
+      and lower(coalesce(o.metadata->>'mimetype', '')) in ('image/jpeg', 'image/png', 'image/webp')
+  ) or not exists (
+    select 1 from storage.objects o where o.bucket_id = 'verification-docs'
+      and o.name = p_registration_doc_path and o.owner = v_uid
+  ) then
+    raise exception 'The uploaded documents could not be verified as belonging to this fleet account.'
+      using errcode = '22023';
   end if;
 
   update public.businesses
@@ -282,8 +336,22 @@ begin
   end if;
   if v_business.national_id_path is null
      or v_business.profile_photo_path is null
-     or v_business.registration_doc_path is null then
-    raise exception 'National ID image, profile selfie, and company registration document are all required';
+     or v_business.registration_doc_path is null
+     or not exists (
+       select 1 from storage.objects o where o.bucket_id = 'verification-docs'
+         and o.name = v_business.national_id_path and o.owner = v_business.owner_id
+         and lower(coalesce(o.metadata->>'mimetype', '')) in ('image/jpeg', 'image/png', 'image/webp')
+     )
+     or not exists (
+       select 1 from storage.objects o where o.bucket_id = 'verification-docs'
+         and o.name = v_business.profile_photo_path and o.owner = v_business.owner_id
+         and lower(coalesce(o.metadata->>'mimetype', '')) in ('image/jpeg', 'image/png', 'image/webp')
+     )
+     or not exists (
+       select 1 from storage.objects o where o.bucket_id = 'verification-docs'
+         and o.name = v_business.registration_doc_path and o.owner = v_business.owner_id
+     ) then
+    raise exception 'The National ID image, profile selfie, or company registration document is missing or invalid.';
   end if;
 
   update public.businesses
