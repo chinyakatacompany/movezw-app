@@ -63,7 +63,7 @@ export default function FleetApprovalStatus() {
           {suspended
             ? "Your fleet account is currently suspended. Please contact MoveZW support for assistance."
             : rejected
-              ? "Your Fleet Management application was not approved. Read the administrator's message below and contact MoveZW if you need clarification."
+              ? "Your Fleet Management application was not approved. Read the administrator's message below, then edit your submitted details and resubmit the application."
               : "Your fleet details have been submitted. You will receive access to Fleet Management once an administrator has reviewed and approved your application."}
         </p>
         {rejected && business?.review_note && (
@@ -74,6 +74,9 @@ export default function FleetApprovalStatus() {
         )}
         {error && <p className="mt-4 text-sm text-destructive">{error}</p>}
         <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+          {rejected && <Button type="button" onClick={() => navigate("/business/onboarding")}>
+            Edit and resubmit details
+          </Button>}
           <Button type="button" onClick={loadApplication} disabled={loading}>
             Check application status
           </Button>
