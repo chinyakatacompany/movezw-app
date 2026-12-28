@@ -309,3 +309,39 @@ create policy business_read on public.businesses
              and m.user_id = (select auth.uid())
              and m.status = 'active'
          ));
+
+
+-- The original owner-only "for all" policies are permissive policies. Add a
+-- second manager-scoped policy that preserves the business owner's owner_id
+-- on records created/edited by a delegated manager.
+drop policy if exists fleet_roster_manager_access on public.fleet_driver_roster;
+create policy fleet_roster_manager_access on public.fleet_driver_roster
+  for all to authenticated
+  using (
+    public.fleet_business_access(business_id, true)
+    and exists (select 1 from public.businesses b
+                where b.id = fleet_driver_roster.business_id
+                  and b.owner_id = fleet_driver_roster.owner_id)
+  )
+  with check (
+    public.fleet_business_access(business_id, true)
+    and exists (select 1 from public.businesses b
+                where b.id = fleet_driver_roster.business_id
+                  and b.owner_id = fleet_driver_roster.owner_id)
+  );
+
+drop policy if exists fleet_expenses_manager_access on public.fleet_expenses;
+create policy fleet_expenses_manager_access on public.fleet_expenses
+  for all to authenticated
+  using (
+    public.fleet_business_access(business_id, true)
+    and exists (select 1 from public.businesses b
+                where b.id = fleet_expenses.business_id
+                  and b.owner_id = fleet_expenses.owner_id)
+  )
+  with check (
+    public.fleet_business_access(business_id, true)
+    and exists (select 1 from public.businesses b
+                where b.id = fleet_expenses.business_id
+                  and b.owner_id = fleet_expenses.owner_id)
+  );
