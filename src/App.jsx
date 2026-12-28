@@ -35,6 +35,8 @@ import BusinessDashboard from '@/pages/BusinessDashboard';
 import BusinessJobs from '@/pages/BusinessJobs';
 import BusinessExpenses from '@/pages/BusinessExpenses';
 import BusinessWallet from '@/pages/BusinessWallet';
+import BusinessTeamAccess from '@/pages/BusinessTeamAccess';
+import FleetManagerInvitations from '@/pages/FleetManagerInvitations';
 import FleetApprovalStatus from '@/pages/FleetApprovalStatus';
 import FleetManagementDemo from '@/pages/FleetManagementDemo';
 import DriverJobDetail from '@/pages/DriverJobDetail';
@@ -207,6 +209,7 @@ const AuthenticatedApp = () => {
         <Route path="/business/pending" element={
           <RoleGuard allow={["fleet_owner"]}><FleetApprovalStatus /></RoleGuard>
         } />
+        <Route path="/business/invitations" element={<FleetManagerInvitations />} />
         <Route path="/business" element={
           <RoleGuard allow={["fleet_owner"]} requireActiveBusiness>
             <BusinessLayout />
@@ -216,6 +219,7 @@ const AuthenticatedApp = () => {
           <Route path="jobs" element={<BusinessJobs />} />
           <Route path="expenses" element={<BusinessExpenses />} />
           <Route path="wallet" element={<BusinessWallet />} />
+          <Route path="team" element={<BusinessTeamAccess />} />
           <Route path="notifications" element={<Notifications />} />
           <Route path="messages" element={<Messages />} />
         </Route>
