@@ -30,8 +30,7 @@ export default function BusinessWallet() {
     setLoading(true);
     setError(false);
     try {
-      const { data: rows, error: businessError } = await supabase.from("businesses")
-        .select("id, company_name").eq("owner_id", user.id).order("created_at", { ascending: false }).limit(1);
+      const { data: rows, error: businessError } = await supabase.rpc("my_fleet_businesses");
       if (businessError) throw businessError;
       const currentBusiness = rows?.[0] || null;
       setBusiness(currentBusiness);
