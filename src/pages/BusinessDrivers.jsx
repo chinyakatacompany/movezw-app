@@ -1,0 +1,157 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { ArrowRight, CheckCircle2, Mail, MapPin, Phone, Plus, Search, Truck, UserRound, Users, X } from "lucide-react";
+import { supabase } from "@/api/supabaseClient";
+import { useAuth } from "@/lib/AuthContext";
+import PageHeader from "@/components/shared/PageHeader";
+import { ErrorState, LoadingScreen } from "@/components/shared/Loaders";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { VEHICLE_TYPES } from "@/lib/movezw";
+import { toast } from "@/components/ui/use-toast";
+
+const EMPTY_FORM = { full_name: "", phone: "", invite_email: "", vehicle_type: "Pickup", location_area: "" };
+const FILTERS = [{ id: "all", label: "All drivers" }, { id: "active", label: "Linked" }, { id: "invited", label: "Invited" }, { id: "inactive", label: "Inactive" }];
+const initials = (name = "") => name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "D";
+
+function DriverAvatar({ driver, size = "h-14 w-14" }) {
+  return <div className={`${size} flex shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-[#1e2f5e]/10 bg-[#1e2f5e]/10 font-bold text-[#1e2f5e]`}>
+    {driver.profile_picture_url?.startsWith("http") ? <img src={driver.profile_picture_url} alt="" className="h-full w-full object-cover" /> : initials(driver.full_name)}
+  </div>;
+}
+
+export default function BusinessDrivers() {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [business, setBusiness] = useState(null);
+  const [drivers, setDrivers] = useState([]);
+  const [selectedId, setSelectedId] = useState(null);
+  const [filter, setFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [showAdd, setShowAdd] = useState(false);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true); setError(false);
+    try {
+      const { data: row, error: businessError } = await supabase.from("businesses")
+        .select("id, company_name").eq("owner_id", user.id).eq("status", "active")
+        .order("created_at", { ascending: false }).limit(1).maybeSingle();
+      if (businessError) throw businessError;
+      if (!row) throw new Error("No active fleet account was found.");
+      const { data, error: directoryError } = await supabase.rpc("fleet_business_driver_directory", { p_business_id: row.id });
+      if (directoryError) throw directoryError;
+      setBusiness(row); setDrivers(data || []);
+      setSelectedId((current) => data?.some((d) => d.roster_id === current) ? current : data?.[0]?.roster_id || null);
+    } catch (loadError) {
+      console.error("Could not load fleet driver directory:", loadError); setError(true);
+    } finally { setLoading(false); }
+  }, [user?.id]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return drivers.filter((d) => (filter === "all" || d.roster_status === filter)
+      && (!q || [d.full_name, d.phone, d.invite_email, d.vehicle_label].some((v) => v?.toLowerCase().includes(q))));
+  }, [drivers, filter, search]);
+  const selected = filtered.find((d) => d.roster_id === selectedId) || filtered[0] || null;
+
+  const addDriver = async (event) => {
+    event.preventDefault();
+    if (!business || !form.full_name.trim() || !form.invite_email.trim()) return;
+    setSaving(true);
+    try {
+      const { error: insertError } = await supabase.from("fleet_driver_roster").insert({
+        business_id: business.id, owner_id: user.id, full_name: form.full_name.trim(),
+        phone: form.phone.trim() || null, invite_email: form.invite_email.trim().toLowerCase(),
+        vehicle_type: form.vehicle_type, location_area: form.location_area.trim() || null, status: "invited",
+      });
+      if (insertError) throw insertError;
+      setForm(EMPTY_FORM); setShowAdd(false); await load();
+      toast({ title: "Driver invitation recorded", description: "The driver can link their account by signing up with this email." });
+    } catch (saveError) { toast({ title: "Could not add driver", description: saveError.message, variant: "destructive" }); }
+    finally { setSaving(false); }
+  };
+
+  if (loading) return <div className="p-5"><LoadingScreen label="Loading fleet drivers…" /></div>;
+  if (error) return <div className="p-5"><ErrorState message="We couldn't load the fleet driver directory." onRetry={() => { void load(); }} /></div>;
+
+  const linked = drivers.filter((d) => d.linked_user_id).length;
+  const available = drivers.filter((d) => d.availability_status === "online" && d.verification_status === "approved").length;
+  const onJob = drivers.filter((d) => d.availability_status === "busy").length;
+
+  return <div className="space-y-5 p-4 sm:p-6">
+    <PageHeader title="My Drivers" subtitle={`${business?.company_name || "Fleet"} · Manage registered drivers, contact details and vehicle assignments.`} icon={Users}
+      actions={<Button onClick={() => setShowAdd(true)} className="bg-[#1e2f5e] hover:bg-[#263e78]"><Plus className="mr-1 h-4 w-4" /> Register Driver</Button>} />
+    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      {[["Total drivers", drivers.length], ["Linked MoveZW accounts", linked], ["Available", available], ["On a job", onJob]].map(([label, value]) =>
+        <div key={label} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <p className="text-xs font-medium text-slate-500">{label}</p><p className="mt-1 text-2xl font-bold text-[#1e2f5e]">{value}</p>
+        </div>)}
+    </div>
+    <section id="driver-availability" className="scroll-mt-20 space-y-3">
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap gap-1">
+          {FILTERS.map((item) => <button key={item.id} type="button" onClick={() => setFilter(item.id)} aria-pressed={filter === item.id}
+            className={`rounded-lg px-3 py-2 text-xs font-semibold ${filter === item.id ? "bg-[#2363d8] text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+            {item.label} ({item.id === "all" ? drivers.length : drivers.filter((d) => d.roster_status === item.id).length})
+          </button>)}
+        </div>
+        <div className="relative w-full lg:max-w-xs"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone or truck…" className="pl-9" /></div>
+      </div>
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(290px,0.8fr)]">
+        <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+          {filtered.length ? filtered.map((d) => <button key={d.roster_id} type="button" onClick={() => setSelectedId(d.roster_id)} aria-pressed={selected?.roster_id === d.roster_id}
+            className={`rounded-2xl border bg-white p-4 text-left shadow-sm transition hover:border-[#2363d8] ${selected?.roster_id === d.roster_id ? "border-[#2363d8] ring-1 ring-[#2363d8]/20" : "border-slate-200"}`}>
+            <div className="flex items-center gap-3"><DriverAvatar driver={d} size="h-12 w-12" /><div className="min-w-0"><p className="truncate font-semibold text-[#1e2f5e]">{d.full_name}</p><p className="text-xs text-slate-500">{d.linked_user_id ? "MoveZW account linked" : "Invitation pending"}</p></div></div>
+            <div className="mt-3 space-y-2 border-t border-slate-100 pt-3 text-xs text-slate-600">
+              <p className="flex gap-2"><Phone className="h-3.5 w-3.5 shrink-0 text-[#2363d8]" />{d.phone || "Phone not provided"}</p>
+              <p className="flex gap-2"><Mail className="h-3.5 w-3.5 shrink-0 text-[#2363d8]" /><span className="truncate">{d.invite_email || "Email not provided"}</span></p>
+              <p className="flex gap-2"><Truck className="h-3.5 w-3.5 shrink-0 text-[#2363d8]" />{d.vehicle_label || d.vehicle_type || "No vehicle assigned"}</p>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold capitalize text-slate-600">{d.roster_status}</span>
+              {d.verification_status && <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${d.verification_status === "approved" ? "bg-emerald-50 text-emerald-700" : "bg-orange-50 text-orange-700"}`}>{d.verification_status === "approved" ? "Verified" : d.verification_status}</span>}
+              {d.availability_status && <span className="rounded-full bg-blue-50 px-2 py-1 text-[10px] font-semibold capitalize text-blue-700">{d.availability_status}</span>}
+            </div>
+          </button>) : <div className="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center"><Users className="mx-auto h-8 w-8 text-slate-400" /><p className="mt-3 font-semibold text-[#1e2f5e]">{drivers.length ? "No drivers match your search" : "No drivers registered yet"}</p><p className="mt-1 text-sm text-slate-500">Register a driver using their email address. This does not create a separate MoveZW login.</p></div>}
+        </div>
+        <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          {selected ? <>
+            <div className="flex items-center justify-between"><h2 className="font-semibold text-[#1e2f5e]">Driver Details</h2><span className="rounded-full bg-blue-50 px-2 py-1 text-[10px] font-semibold text-blue-700">{selected.roster_status}</span></div>
+            <div className="mt-5 flex flex-col items-center rounded-xl bg-slate-50 p-5 text-center"><DriverAvatar driver={selected} size="h-20 w-20" /><h3 className="mt-3 text-lg font-bold text-[#1e2f5e]">{selected.full_name}</h3><p className="text-xs text-slate-500">{selected.linked_user_id ? "Linked MoveZW driver" : "Awaiting account signup"}</p></div>
+            <div className="mt-4 space-y-3 text-sm text-slate-700">
+              <p className="flex gap-3"><Phone className="h-4 w-4 text-[#2363d8]" />{selected.phone || "No phone number"}</p>
+              <p className="flex gap-3 break-all"><Mail className="h-4 w-4 shrink-0 text-[#2363d8]" />{selected.invite_email || "No email"}</p>
+              <p className="flex gap-3"><Truck className="h-4 w-4 text-[#2363d8]" />{selected.vehicle_label || "No truck assigned"}</p>
+              <p className="flex gap-3"><MapPin className="h-4 w-4 text-[#2363d8]" />{selected.location_area || "Base area not provided"}</p>
+              <p className="flex gap-3"><CheckCircle2 className="h-4 w-4 text-[#2363d8]" />{selected.verification_status === "approved" ? "MoveZW driver profile verified" : "Driver verification not yet approved"}</p>
+              {selected.completed_jobs != null && <p className="text-xs text-slate-500">{selected.completed_jobs} completed MoveZW jobs{selected.rating_avg != null ? ` · Rating ${Number(selected.rating_avg).toFixed(1)}` : ""}</p>}
+            </div>
+            <Button variant="outline" className="mt-5 w-full border-[#1e2f5e] text-[#1e2f5e] hover:bg-blue-50" disabled={!selected.vehicle_id}
+              onClick={() => navigate(`/business/tracking?vehicle=${selected.vehicle_id}`)}>Track assigned vehicle <ArrowRight className="ml-2 h-4 w-4" /></Button>
+          </> : <div className="py-10 text-center text-sm text-slate-500"><UserRound className="mx-auto mb-2 h-7 w-7" />Select a driver to view their details.</div>}
+        </aside>
+      </div>
+    </section>
+    {showAdd && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowAdd(false); }}>
+      <section role="dialog" aria-modal="true" aria-labelledby="add-fleet-driver" className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
+        <div className="mb-4 flex items-center justify-between"><h2 id="add-fleet-driver" className="font-semibold text-[#1e2f5e]">Register a Fleet Driver</h2><button type="button" onClick={() => setShowAdd(false)} aria-label="Close" className="rounded-md p-1 hover:bg-slate-100"><X className="h-4 w-4" /></button></div>
+        <form onSubmit={addDriver} className="space-y-3">
+          <div className="space-y-1.5"><Label htmlFor="fleet-driver-name">Full name</Label><Input id="fleet-driver-name" required value={form.full_name} onChange={(e) => setForm((v) => ({ ...v, full_name: e.target.value }))} /></div>
+          <div className="space-y-1.5"><Label htmlFor="fleet-driver-email">Email address</Label><Input id="fleet-driver-email" type="email" required value={form.invite_email} onChange={(e) => setForm((v) => ({ ...v, invite_email: e.target.value }))} /></div>
+          <div className="grid grid-cols-2 gap-3"><div className="space-y-1.5"><Label htmlFor="fleet-driver-phone">Phone</Label><Input id="fleet-driver-phone" value={form.phone} onChange={(e) => setForm((v) => ({ ...v, phone: e.target.value }))} /></div>
+            <div className="space-y-1.5"><Label htmlFor="fleet-driver-type">Vehicle type</Label><select id="fleet-driver-type" value={form.vehicle_type} onChange={(e) => setForm((v) => ({ ...v, vehicle_type: e.target.value }))} className="flex h-9 w-full rounded-md border border-input bg-white px-3 text-sm">{VEHICLE_TYPES.map((t) => <option key={t}>{t}</option>)}</select></div></div>
+          <div className="space-y-1.5"><Label htmlFor="fleet-driver-area">Base area (optional)</Label><Input id="fleet-driver-area" value={form.location_area} onChange={(e) => setForm((v) => ({ ...v, location_area: e.target.value }))} /></div>
+          <p className="text-xs leading-relaxed text-slate-500">The invitation links to the driver's existing MoveZW identity after signup and approval; it does not create a new login.</p>
+          <Button type="submit" disabled={saving} className="w-full bg-[#1e2f5e] hover:bg-[#263e78]">{saving ? "Saving…" : "Register Driver"}</Button>
+        </form>
+      </section>
+    </div>}
+  </div>;
+}
