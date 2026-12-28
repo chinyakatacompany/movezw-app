@@ -25,6 +25,14 @@ export const AuthProvider = ({ children }) => {
 
   const clearAutoNavigate = () => setAutoNavigateLink(null);
 
+  const setActiveRole = (role) => {
+    if (!user || user.role === 'admin') return;
+    const roles = Array.isArray(user.account_roles) ? user.account_roles : [user.role];
+    if (!roles.includes(role)) return;
+    localStorage.setItem('movezw_login_role', role);
+    setUser((current) => current ? { ...current, role } : current);
+  };
+
   useEffect(() => {
     unlockAudioOnFirstGesture();
     checkUserAuth();
@@ -269,7 +277,8 @@ export const AuthProvider = ({ children }) => {
       checkUserAuth,
       checkAppState,
       autoNavigateLink,
-      clearAutoNavigate
+      clearAutoNavigate,
+      setActiveRole
     }}>
       {children}
     </AuthContext.Provider>
