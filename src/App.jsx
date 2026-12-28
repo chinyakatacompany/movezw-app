@@ -8,7 +8,7 @@ import { useEffect } from 'react';
 import { Toaster } from "@/components/ui/toaster"
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
-import { BrowserRouter as Router, Route, Routes, Navigate, useNavigate } from 'react-router-dom';
+import { BrowserRouter as Router, Route, Routes, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import PageNotFound from './lib/PageNotFound';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
@@ -16,6 +16,7 @@ import ScrollToTop from './components/ScrollToTop';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import RoleGuard from '@/components/RoleGuard';
 import AppLayout from '@/components/AppLayout';
+import BusinessLayout from '@/components/BusinessLayout';
 import AccountPortalSwitcher from '@/components/AccountPortalSwitcher';
 import AdminLayout from '@/components/AdminLayout';
 import Landing from '@/pages/Landing';
@@ -31,6 +32,9 @@ import CustomerHistory from '@/pages/CustomerHistory';
 import DriverDashboard from '@/pages/DriverDashboard';
 import DriverOnboarding from '@/pages/DriverOnboarding';
 import BusinessOnboarding from '@/pages/BusinessOnboarding';
+import BusinessDrivers from '@/pages/BusinessDrivers';
+import BusinessLiveTracking from '@/pages/BusinessLiveTracking';
+import BusinessSettings from '@/pages/BusinessSettings';
 import BusinessDashboard from '@/pages/BusinessDashboard';
 import BusinessJobs from '@/pages/BusinessJobs';
 import BusinessExpenses from '@/pages/BusinessExpenses';
@@ -82,6 +86,7 @@ import LoadingScreen from '@/components/LoadingScreen';
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, checkUserAuth, navigateToLogin, autoNavigateLink, clearAutoNavigate } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   // Follow urgent notifications from AuthContext. Customer bids use the
   // persistent inbox and only navigate when the customer chooses View.
@@ -117,7 +122,7 @@ const AuthenticatedApp = () => {
   // Render the main app
   return (
     <>
-    <div className="fixed right-3 top-3 z-50"><AccountPortalSwitcher /></div>
+    {(!location.pathname.startsWith("/business") || ["/business/onboarding", "/business/pending"].includes(location.pathname)) && <div className="fixed right-3 top-3 z-50"><AccountPortalSwitcher /></div>}
     <DriverLocationNotice />
     <DriverLocationPing />
     <NativePushRegistration />
@@ -199,7 +204,7 @@ const AuthenticatedApp = () => {
         </Route>
       </Route>
 
-      {/* Fleet Management account setup and approval status */}
+      {/* Fleet account setup and approval */}
       <Route element={
         <ProtectedRoute unauthenticatedElement={<Navigate to="/login" replace />} />}>
         <Route path="/business/onboarding" element={
@@ -208,26 +213,32 @@ const AuthenticatedApp = () => {
         <Route path="/business/pending" element={
           <RoleGuard allow={["fleet_owner"]}><FleetApprovalStatus /></RoleGuard>
         } />
-        <Route path="/business" element={
-          <RoleGuard allow={["fleet_owner"]} requireActiveBusiness>
-            <BusinessDashboard />
-          </RoleGuard>
-        } />
-        <Route path="/business/jobs" element={
-          <RoleGuard allow={["fleet_owner"]} requireActiveBusiness>
-            <BusinessJobs />
-          </RoleGuard>
-        } />
-        <Route path="/business/expenses" element={
-          <RoleGuard allow={["fleet_owner"]} requireActiveBusiness>
-            <BusinessExpenses />
-          </RoleGuard>
-        } />
-        <Route path="/business/wallet" element={
-          <RoleGuard allow={["fleet_owner"]} requireActiveBusiness>
-            <BusinessWallet />
-          </RoleGuard>
-        } />
+        <Route element={<RoleGuard allow={["fleet_owner"]}><BusinessLayout /></RoleGuard>}>
+          <Route path="/business" element={
+            <RoleGuard allow={["fleet_owner"]} requireActiveBusiness><BusinessDashboard /></RoleGuard>
+          } />
+          <Route path="/business/jobs" element={
+            <RoleGuard allow={["fleet_owner"]} requireActiveBusiness><BusinessJobs /></RoleGuard>
+          } />
+          <Route path="/business/drivers" element={
+            <RoleGuard allow={["fleet_owner"]} requireActiveBusiness><BusinessDrivers /></RoleGuard>
+          } />
+          <Route path="/business/tracking" element={
+            <RoleGuard allow={["fleet_owner"]} requireActiveBusiness><BusinessLiveTracking /></RoleGuard>
+          } />
+          <Route path="/business/expenses" element={
+            <RoleGuard allow={["fleet_owner"]} requireActiveBusiness><BusinessExpenses /></RoleGuard>
+          } />
+          <Route path="/business/wallet" element={
+            <RoleGuard allow={["fleet_owner"]} requireActiveBusiness><BusinessWallet /></RoleGuard>
+          } />
+          <Route path="/business/notifications" element={
+            <RoleGuard allow={["fleet_owner"]} requireActiveBusiness><Notifications /></RoleGuard>
+          } />
+          <Route path="/business/settings" element={
+            <RoleGuard allow={["fleet_owner"]} requireActiveBusiness><BusinessSettings /></RoleGuard>
+          } />
+        </Route>
       </Route>
 
       {/* Chat (full-screen, no app shell) */}

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { supabase } from "@/api/supabaseClient";
 import { useAuth } from "@/lib/AuthContext";
 import {
-  Package, CheckCircle2, Gauge, DollarSign, Truck, Users, Wrench, Plus, X, Building2, TrendingUp,
+  Package, CheckCircle2, Gauge, DollarSign, Truck, Users, Wrench, Plus, X, Building2, TrendingUp, Activity, MapPin,
 } from "lucide-react";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import PageHeader from "@/components/shared/PageHeader";
@@ -101,10 +101,22 @@ export default function BusinessDashboard() {
     return () => { active = false; };
   }, [user?.id]);
 
+  useEffect(() => {
+    if (loading || !window.location.hash) return undefined;
+    const anchor = decodeURIComponent(window.location.hash.slice(1));
+    const timer = window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
+
   const activeJobs = jobs.filter((j) => ["confirmed", "en_route_pickup", "collected", "in_transit", "delivered"].includes(j.status)).length;
   const completed = jobs.filter((j) => j.status === "completed").length;
   const earnings = jobs.filter((j) => j.status === "completed").reduce((s, j) => s + (j.accepted_price || 0), 0);
   const activeVehicles = vehicles.filter((v) => v.status === "active").length;
+  const maintenanceVehicles = vehicles.filter((v) => v.status === "in_maintenance").length;
+  const retiredVehicles = vehicles.filter((v) => v.status === "retired").length;
+  const linkedDrivers = drivers.filter((d) => d.status === "active" && d.linked_user_id).length;
+  const pendingDriverInvites = drivers.filter((d) => d.status === "invited").length;
+  const availableVehicles = vehicles.filter((v) => v.status === "active" && !v.assigned_driver_id).length;
   const utilization = vehicles.length ? Math.round((activeVehicles / vehicles.length) * 100) : 0;
 
   const maintenanceSoon = vehicles.filter((v) => {
@@ -304,50 +316,70 @@ export default function BusinessDashboard() {
 
   return (
     <div className="p-4 sm:p-6 max-w-6xl mx-auto space-y-6">
-      <PageHeader
-        title={business.company_name}
-        subtitle={`${business.industry} · Fleet Management dashboard`}
-        icon={Building2}
-        actions={<div className="flex flex-wrap gap-2"><Link to="/business/jobs"><Button size="sm">Find open jobs</Button></Link><Link to="/business/expenses"><Button size="sm" variant="outline">Expenses</Button></Link><Link to="/business/wallet"><Button size="sm" variant="outline">Subscription wallet</Button></Link><Link to="/business/onboarding"><Button variant="outline" size="sm">Company settings</Button></Link></div>}
-      />
-
-      {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-        <KPICard icon={Package} label="Active jobs" value={activeJobs} tone="primary" trend={activeJobs ? 12 : 0} />
-        <KPICard icon={CheckCircle2} label="Completed deliveries" value={completed} tone="emerald" trend={completed ? 8 : 0} />
-        <KPICard icon={Gauge} label="Fleet utilization" value={`${utilization}%`} tone="accent" sub={`${activeVehicles} of ${vehicles.length} active`} />
-        <KPICard icon={DollarSign} label="Earnings" value={formatMoney(earnings)} tone="emerald" sub="completed deliveries" />
-        <KPICard icon={Truck} label="Vehicles" value={vehicles.length} tone="primary" sub={`${maintenanceSoon.length} need service`} />
-        <KPICard icon={Users} label="Drivers" value={drivers.length} tone="accent" sub={`${drivers.filter((d) => d.status === "active" && d.linked_user_id).length} linked`} />
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+        <div><p className="mb-1 text-[11px] font-bold uppercase tracking-[0.16em] text-[#2363d8]">{business.company_name}</p>
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#1e2f5e] sm:text-[28px]">Fleet Management Dashboard</h1>
+          <p className="mt-1 text-sm text-slate-500">Welcome back, {user?.full_name || business.owner_name || "Fleet Manager"}. Here’s your fleet overview.</p>
+        </div>
+        <div className="flex flex-wrap gap-2"><Link to="/business/jobs"><Button size="sm" className="bg-[#1e2f5e] hover:bg-[#263e78]">Find open jobs</Button></Link>
+          <Link to="/business/tracking"><Button size="sm" variant="outline" className="border-[#1e2f5e] text-[#1e2f5e]"><MapPin className="mr-1 h-4 w-4"/>Live tracking</Button></Link></div>
       </div>
 
-      {/* Analytics */}
-      <div className="bg-card rounded-2xl border border-border p-5 card-shadow animate-fade-in">
-        <div className="flex items-center gap-2 mb-4">
-          <TrendingUp className="w-5 h-5 text-primary" />
-          <div>
-            <h2 className="text-base font-semibold">Fleet deliveries</h2>
-            <p className="text-xs text-muted-foreground">Last 30 days</p>
+      <section id="fleet-earnings" className="scroll-mt-20 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <KPICard icon={Truck} label="Total Trucks" value={vehicles.length} tone="primary" sub="Registered vehicles" />
+        <KPICard icon={CheckCircle2} label="Active Trucks" value={activeVehicles} tone="emerald" sub="In service" />
+        <KPICard icon={Truck} label="Available / Unassigned" value={availableVehicles} tone="accent" sub="Active, no driver assigned" />
+        <KPICard icon={Package} label="Active Jobs" value={activeJobs} tone="primary" sub="Current fleet deliveries" />
+        <KPICard icon={Users} label="Total Drivers" value={drivers.length} tone="accent" sub="Fleet roster" />
+        <KPICard icon={CheckCircle2} label="Linked Drivers" value={linkedDrivers} tone="emerald" sub="MoveZW accounts linked" />
+        <KPICard icon={Users} label="Pending Invites" value={pendingDriverInvites} tone="accent" sub="Awaiting driver signup" />
+        <KPICard icon={DollarSign} label="Total Earnings" value={formatMoney(earnings)} tone="emerald" sub="Completed fleet deliveries" />
+      </section>
+
+      <section className="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(290px,0.85fr)]">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="mb-4 flex items-center justify-between gap-3"><div><h2 className="font-bold text-[#1e2f5e]">Recent Jobs</h2><p className="mt-1 text-xs text-slate-500">Most recent deliveries assigned to your fleet.</p></div><Link to="/business/jobs" className="text-xs font-bold text-[#2363d8] hover:underline">View all</Link></div>
+          {jobs.length ? <div className="overflow-x-auto"><table className="w-full min-w-[540px] text-left text-xs">
+            <thead><tr className="border-b border-slate-100 text-slate-500"><th className="pb-3 pr-3 font-semibold">Job / Customer</th><th className="pb-3 pr-3 font-semibold">Route</th><th className="pb-3 pr-3 font-semibold">Status</th><th className="pb-3 text-right font-semibold">Date</th></tr></thead>
+            <tbody>{jobs.slice(0,5).map((job) => <tr key={job.id} className="border-b border-slate-50 last:border-0">
+              <td className="py-3 pr-3"><p className="max-w-[150px] truncate font-semibold text-[#1e2f5e]">{job.cargo_type || "Transport"}</p><p className="mt-0.5 text-[10px] text-slate-500">{job.customer_name || "Customer"}</p></td>
+              <td className="py-3 pr-3"><span className="block max-w-[190px] truncate text-slate-700">{job.pickup_location} → {job.destination}</span></td><td className="py-3 pr-3"><StatusBadge status={job.status} /></td><td className="py-3 text-right text-slate-500">{formatDate(job.created_at)}</td>
+            </tr>)}</tbody>
+          </table></div> : <div className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">No fleet jobs have been assigned yet.</div>}
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="mb-4 flex items-center justify-between"><div><h2 className="font-bold text-[#1e2f5e]">Driver Activity</h2><p className="mt-1 text-xs text-slate-500">Latest driver roster updates.</p></div><Link to="/business/drivers" className="text-xs font-bold text-[#2363d8] hover:underline">View all</Link></div>
+          <div className="space-y-4">{drivers.slice(0,5).map((driver) => <div key={driver.id} className="flex items-start gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#1e2f5e]/10 text-xs font-bold text-[#1e2f5e]">{(driver.full_name || "D").split(/\s+/).slice(0,2).map((p) => p[0]).join("").toUpperCase()}</span>
+            <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#1e2f5e]">{driver.full_name}</p><p className="mt-0.5 text-[11px] text-slate-500">{driver.linked_user_id ? "MoveZW account linked" : "Invitation awaiting signup"}</p></div>
+            <span className="whitespace-nowrap text-[10px] text-slate-400">{formatDate(driver.created_at)}</span>
+          </div>)}
+          {!drivers.length && <p className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">Add drivers to see their roster status here.</p>}</div>
+        </div>
+      </section>
+
+      <section id="fleet-reports" className="scroll-mt-20 grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.75fr)]">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="mb-4 flex items-center gap-2"><Activity className="h-5 w-5 text-[#2363d8]" /><div><h2 className="font-bold text-[#1e2f5e]">Fleet Job Activity</h2><p className="text-xs text-slate-500">Job records created during the last 30 days.</p></div></div>
+          <div className="h-[230px] w-full"><ResponsiveContainer width="100%" height="100%"><AreaChart data={series} margin={{ top: 5, right: 8, left: -18, bottom: 0 }}>
+            <defs><linearGradient id="gFleet" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={NAVY} stopOpacity={0.32} /><stop offset="100%" stopColor={NAVY} stopOpacity={0.02} /></linearGradient></defs>
+            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} /><XAxis dataKey="date" tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" interval={4} /><YAxis tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" allowDecimals={false} />
+            <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid hsl(var(--border))", fontSize: 12 }} /><Area type="monotone" dataKey="deliveries" name="Jobs created" stroke={NAVY} strokeWidth={2.5} fill="url(#gFleet)" />
+          </AreaChart></ResponsiveContainer></div>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h2 className="font-bold text-[#1e2f5e]">Fleet Status</h2><p className="mt-1 text-xs text-slate-500">Current vehicle registration status.</p>
+          <div className="mt-5 flex items-center gap-5"><div className="relative h-32 w-32 shrink-0 rounded-full" style={{ background: vehicles.length ? `conic-gradient(#2363d8 0 ${(activeVehicles/vehicles.length)*100}%, #ff922b ${(activeVehicles/vehicles.length)*100}% ${((activeVehicles+maintenanceVehicles)/vehicles.length)*100}%, #94a3b8 ${((activeVehicles+maintenanceVehicles)/vehicles.length)*100}% 100%)` : "#e2e8f0" }}>
+            <div className="absolute inset-3 flex flex-col items-center justify-center rounded-full bg-white"><span className="text-2xl font-extrabold text-[#1e2f5e]">{utilization}%</span><span className="text-[10px] text-slate-500">Active</span></div></div>
+            <div className="min-w-0 flex-1 space-y-3 text-xs">
+              <div className="flex items-center justify-between gap-3"><span className="flex items-center gap-2 text-slate-600"><i className="h-2.5 w-2.5 rounded-full bg-[#2363d8]" />Active</span><b className="text-[#1e2f5e]">{activeVehicles}</b></div>
+              <div className="flex items-center justify-between gap-3"><span className="flex items-center gap-2 text-slate-600"><i className="h-2.5 w-2.5 rounded-full bg-[#ff922b]" />Maintenance</span><b className="text-[#1e2f5e]">{maintenanceVehicles}</b></div>
+              <div className="flex items-center justify-between gap-3"><span className="flex items-center gap-2 text-slate-600"><i className="h-2.5 w-2.5 rounded-full bg-slate-400" />Retired</span><b className="text-[#1e2f5e]">{retiredVehicles}</b></div>
+            </div>
           </div>
+          <Link to="/business/expenses" className="mt-5 inline-flex text-xs font-bold text-[#2363d8] hover:underline">View maintenance records →</Link>
         </div>
-        <div className="h-[240px] w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={series} margin={{ top: 5, right: 8, left: -18, bottom: 0 }}>
-              <defs>
-                <linearGradient id="gFleet" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={NAVY} stopOpacity={0.35} />
-                  <stop offset="100%" stopColor={NAVY} stopOpacity={0.02} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-              <XAxis dataKey="date" tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" interval={4} />
-              <YAxis tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" allowDecimals={false} />
-              <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid hsl(var(--border))", fontSize: 12 }} />
-              <Area type="monotone" dataKey="deliveries" stroke={NAVY} strokeWidth={2.5} fill="url(#gFleet)" />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
+      </section>
 
       {/* Maintenance reminders */}
       {maintenanceSoon.length > 0 && (
@@ -376,9 +408,9 @@ export default function BusinessDashboard() {
       )}
 
       {/* Vehicles */}
-      <div className="space-y-3">
+      <div id="fleet-vehicles" className="scroll-mt-20 space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold">Fleet vehicles</h2>
+          <div><h2 className="text-base font-semibold text-[#1e2f5e]">Fleet vehicles</h2><p id="fleet-assignments" className="mt-1 scroll-mt-20 text-xs text-slate-500">Driver & truck assignment · Choose a registered driver from the Driver column.</p></div>
           <Button size="sm" onClick={() => setShowAddVehicle(true)}><Plus className="w-4 h-4" /> Add vehicle</Button>
         </div>
         <DataTable

@@ -51,7 +51,7 @@ export default function DriverLocationPing() {
       if (!profileIdRef.current || savingProfile || now - lastProfileReportAt < PROFILE_REPORT_INTERVAL_MS) return;
       savingProfile = true;
       supabase.from("driver_profiles")
-        .update({ latitude: lat, longitude: lng })
+        .update({ latitude: lat, longitude: lng, location_updated_at: new Date(now).toISOString() })
         .eq("id", profileIdRef.current)
         .then(({ error }) => {
           if (error) console.error("Failed to save driver location:", error);
