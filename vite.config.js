@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'prompt',
+      registerType: 'autoUpdate',
       // Registered manually in main.jsx via virtual:pwa-register instead —
       // the auto-injected script is a bare `serviceWorker.register()` with
       // no update-detection, so an already-open tab (or an installed
