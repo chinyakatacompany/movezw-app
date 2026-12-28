@@ -24,6 +24,8 @@ export default function RoleGuard({ allow, children, requireActiveBusiness = fal
 
     let active = true;
     const tasks = [];
+    setHasBusiness(null);
+    setHasFleetMembership(false);
 
     if (allow.includes("driver")) {
       tasks.push(
@@ -36,7 +38,7 @@ export default function RoleGuard({ allow, children, requireActiveBusiness = fal
       );
     }
 
-    if (allow.includes("fleet_owner") || user.role === "fleet_owner") {
+    if (user.role === "fleet_owner") {
       setBusinessChecked(false);
       tasks.push(
         supabase.from("businesses").select("id, status, created_at").eq("owner_id", user.id)
