@@ -8,6 +8,7 @@ export default function RoleHome() {
   const { user, authChecked } = useAuth();
   const [profile, setProfile] = useState(null);
   const [business, setBusiness] = useState(null);
+  const [memberBusiness, setMemberBusiness] = useState(null);
   const [checking, setChecking] = useState(true);
 
   useEffect(() => {
@@ -16,15 +17,18 @@ export default function RoleHome() {
       if (!user?.id) { setChecking(false); return; }
       if (user.role === "admin") { setChecking(false); return; }
       try {
-        const [{ data: profiles, error: profileErr }, { data: businesses, error: businessErr }] = await Promise.all([
+        const [{ data: profiles, error: profileErr }, { data: businesses, error: businessErr }, membershipResult] = await Promise.all([
           supabase.from("driver_profiles").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(1),
           supabase.from("businesses").select("id, status, created_at").eq("owner_id", user.id).order("created_at", { ascending: false }).limit(1),
+          user.role === "fleet_owner" ? Promise.resolve({ data: [] }) : supabase.rpc("my_fleet_businesses"),
         ]);
         if (profileErr) console.error("Failed to load driver profile:", profileErr);
         if (businessErr) console.error("Failed to load fleet application:", businessErr);
+        if (membershipResult.error && !["PGRST202", "42883"].includes(membershipResult.error.code)) console.error("Failed to load fleet memberships:", membershipResult.error);
         if (!active) return;
         setProfile(profiles?.[0] || null);
         setBusiness(businesses?.[0] || null);
+        setMemberBusiness((membershipResult.data || []).find((item) => item.status === "active") || null);
       } catch (_) {}
       if (active) setChecking(false);
     }
@@ -35,6 +39,7 @@ export default function RoleHome() {
   if (!authChecked || checking) return <LoadingScreen />;
   if (!user) return <Navigate to="/login" replace />;
   if (user.role === "admin") return <Navigate to="/admin" replace />;
+  if (memberBusiness) return <Navigate to="/business" replace />;
 
   if (user.role === "fleet_owner") {
     if (!business) return <Navigate to="/business/onboarding" replace />;
