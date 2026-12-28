@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Building2, Check, ExternalLink, X, MessageSquare, Send, RefreshCw } from "lucide-react";
+import { Building2, Check, ExternalLink, X, MessageSquare, Send, RefreshCw, ShieldCheck, ShieldAlert, Camera, IdCard } from "lucide-react";
 import { supabase } from "@/api/supabaseClient";
 import PageHeader from "@/components/shared/PageHeader";
 import { ErrorState, LoadingScreen } from "@/components/shared/Loaders";
@@ -27,13 +27,14 @@ export default function AdminFleetApplications() {
   const [messageTarget, setMessageTarget] = useState(null);
   const [message, setMessage] = useState("");
   const [sendingMessage, setSendingMessage] = useState(false);
+  const [verifyingId, setVerifyingId] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(false);
     const { data, error: queryError } = await supabase
       .from("businesses")
-      .select("id, owner_id, owner_name, company_name, industry, contact_email, contact_phone, address, tax_id, national_id_path, registration_doc_path, created_at, status, review_note, reviewed_at")
+      .select("id, owner_id, owner_name, company_name, industry, contact_email, contact_phone, address, tax_id, national_id_path, profile_photo_path, registration_doc_path, documents_verified_at, created_at, status, review_note, reviewed_at")
       .order("created_at", { ascending: false })
       .limit(300);
     if (queryError) {
@@ -75,6 +76,19 @@ export default function AdminFleetApplications() {
     setSavingId(null);
   };
 
+  const verifyDocuments = async (application) => {
+    setVerifyingId(application.id);
+    const { error: verifyError } = await supabase.rpc("verify_fleet_business_documents", { p_business_id: application.id });
+    if (verifyError) {
+      toast({ title: "Documents could not be verified", description: verifyError.message, variant: "destructive" });
+    } else {
+      setApplications((current) => current.map((item) => item.id === application.id
+        ? { ...item, documents_verified_at: new Date().toISOString() } : item));
+      toast({ title: "Fleet documents verified", description: "The fleet manager can no longer be revoked through the pending-document review action." });
+    }
+    setVerifyingId(null);
+  };
+
   const sendMessage = async (event) => {
     event.preventDefault();
     if (!messageTarget || !message.trim() || sendingMessage) return;
@@ -95,7 +109,7 @@ export default function AdminFleetApplications() {
 
   const openDocument = async (path) => {
     const { data, error: linkError } = await supabase.storage
-      .from("fleet-verification-docs")
+      .from("verification-docs")
       .createSignedUrl(path, 300);
     if (linkError) {
       toast({ title: "Could not open document", description: linkError.message, variant: "destructive" });
@@ -109,7 +123,7 @@ export default function AdminFleetApplications() {
 
   return (
     <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-5">
-      <PageHeader title="Fleet managers" subtitle="Confirm applications, reject incomplete applications, and message fleet managers directly." icon={Building2} />
+      <PageHeader title="Fleet managers" subtitle="Review identity documents, confirm applicants, verify documents, revoke unverified access, and message fleet managers." icon={Building2} />
       <div className="grid grid-cols-3 gap-3">
         <Summary label="Pending" value={counts.pending} />
         <Summary label="Confirmed" value={counts.active} />
@@ -143,7 +157,8 @@ export default function AdminFleetApplications() {
               <p className="text-sm text-muted-foreground">{application.industry || "Fleet Management"} · Submitted {formatDate(application.created_at)}</p>
             </div>
             <div className="flex flex-wrap gap-2">
-              {application.national_id_path && <Button variant="outline" size="sm" onClick={() => openDocument(application.national_id_path)}>National ID <ExternalLink className="ml-2 h-3.5 w-3.5" /></Button>}
+              {application.national_id_path && <Button variant="outline" size="sm" onClick={() => openDocument(application.national_id_path)}><IdCard className="mr-1 h-3.5 w-3.5" />National ID <ExternalLink className="ml-2 h-3.5 w-3.5" /></Button>}
+              {application.profile_photo_path && <Button variant="outline" size="sm" onClick={() => openDocument(application.profile_photo_path)}><Camera className="mr-1 h-3.5 w-3.5" />Selfie <ExternalLink className="ml-2 h-3.5 w-3.5" /></Button>}
               {application.registration_doc_path && <Button variant="outline" size="sm" onClick={() => openDocument(application.registration_doc_path)}>Registration document <ExternalLink className="ml-2 h-3.5 w-3.5" /></Button>}
             </div>
           </div>
@@ -170,12 +185,30 @@ export default function AdminFleetApplications() {
               </div>
             </>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-xs text-muted-foreground">Reviewed {application.reviewed_at ? formatDate(application.reviewed_at) : ""}</p>
-                {application.review_note && <p className="mt-1 text-sm text-muted-foreground">Admin note: {application.review_note}</p>}
+            <div className="space-y-3 border-t border-border pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs text-muted-foreground">Reviewed {application.reviewed_at ? formatDate(application.reviewed_at) : ""}</p>
+                  {application.review_note && <p className="mt-1 text-sm text-muted-foreground">Admin note: {application.review_note}</p>}
+                  {application.status === "active" && (
+                    <p className={cn("mt-1 flex items-center gap-1 text-xs font-medium", application.documents_verified_at ? "text-emerald-700" : "text-amber-700")}>
+                      {application.documents_verified_at ? <ShieldCheck className="h-3.5 w-3.5" /> : <ShieldAlert className="h-3.5 w-3.5" />}
+                      {application.documents_verified_at ? "Identity and company documents verified" : "Approved — documents still awaiting verification"}
+                    </p>
+                  )}
+                </div>
+                <Button variant="outline" size="sm" onClick={() => setMessageTarget(application)}><MessageSquare className="mr-2 h-4 w-4" />Send message</Button>
               </div>
-              <Button variant="outline" size="sm" onClick={() => setMessageTarget(application)}><MessageSquare className="mr-2 h-4 w-4" />Send message</Button>
+              {application.status === "active" && !application.documents_verified_at && (
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button variant="outline" onClick={() => review(application, false)} disabled={savingId === application.id}>
+                    <ShieldAlert className="mr-2 h-4 w-4" />Revoke access
+                  </Button>
+                  <Button onClick={() => verifyDocuments(application)} disabled={verifyingId === application.id}>
+                    <ShieldCheck className="mr-2 h-4 w-4" />{verifyingId === application.id ? "Verifying…" : "Mark documents verified"}
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </article>
