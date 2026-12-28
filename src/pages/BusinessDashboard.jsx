@@ -81,12 +81,7 @@ export default function BusinessDashboard() {
     let active = true;
     (async () => {
       try {
-        const { data: biz, error: bizErr } = await supabase
-          .from("businesses")
-          .select("*")
-          .eq("owner_id", user.id)
-          .order("created_at", { ascending: false })
-          .limit(1);
+        const { data: biz, error: bizErr } = await supabase.rpc("my_fleet_businesses");
         if (bizErr) throw bizErr;
         if (!active) return;
         const b = biz?.[0] || null;
@@ -160,7 +155,7 @@ export default function BusinessDashboard() {
         .from("fleet_driver_roster")
         .insert({
           business_id: business.id,
-          owner_id: user.id,
+          owner_id: business.owner_id,
           full_name: dForm.full_name,
           phone: dForm.phone || undefined,
           invite_email: dForm.invite_email.trim().toLowerCase(),
