@@ -346,3 +346,52 @@ test('approved fleets can link verified drivers, create assignments, and reconci
     await db.close();
   }
 });
+
+
+test('fleet wallet balance gates job discovery and assignment only while subscriptions are enabled', async () => {
+  const db = await createFleetDb();
+  try {
+    const businessId = (await db.query(
+      `insert into public.businesses(owner_id, company_name, contact_email, status)
+       values ($1, 'Wallet Gate Fleet', 'fleet@example.test', 'active')
+       returning id`,
+      [userIds.fleetOwner],
+    )).rows[0].id;
+    await db.query(
+      'insert into public.fleet_subscriptions(business_id, owner_id, balance) values ($1, $2, 0)',
+      [businessId, userIds.fleetOwner],
+    );
+    await authenticateAs(db, userIds.admin);
+    await db.query(
+      'select public.update_fleet_subscription_settings(true, $1, $2, $3)',
+      [0.1, 0.08, 5],
+    );
+
+    await authenticateAs(db, userIds.fleetOwner);
+    const roster = (await db.query(
+      `insert into public.fleet_driver_roster(business_id, owner_id, full_name, invite_email, vehicle_type, status)
+       values ($1, $2, 'Fleet Driver', 'driver@example.test', 'Truck', 'active')
+       returning id`,
+      [businessId, userIds.fleetOwner],
+    )).rows[0];
+
+    assert.equal((await db.query('select * from public.fleet_open_jobs()')).rows.length, 0);
+    await assert.rejects(
+      db.query(
+        'select * from public.create_fleet_assignment($1, $2, $3, $4)',
+        ['00000000-0000-4000-8000-000000000010', roster.id, 100, 45],
+      ),
+      /wallet is empty/i,
+    );
+
+    await db.exec('reset role');
+    await db.query(
+      'select public.update_fleet_subscription_settings(false, $1, $2, $3)',
+      [0.1, 0.08, 5],
+    );
+    await authenticateAs(db, userIds.fleetOwner);
+    assert.equal((await db.query('select * from public.fleet_open_jobs()')).rows.length, 1);
+  } finally {
+    await db.close();
+  }
+});
