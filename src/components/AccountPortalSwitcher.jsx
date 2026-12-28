@@ -1,5 +1,5 @@
 import React from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
 
 const PORTALS = [
@@ -41,9 +41,6 @@ export default function AccountPortalSwitcher() {
           </select>
         </label>
       )}
-      <Link to="/register" className="whitespace-nowrap text-xs font-semibold text-primary hover:underline">
-        Add account
-      </Link>
     </div>
   );
 }
