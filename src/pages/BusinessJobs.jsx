@@ -49,6 +49,13 @@ export default function BusinessJobs() {
 
   useEffect(() => { load(); }, [load]);
 
+  useEffect(() => {
+    if (loading || !window.location.hash) return undefined;
+    const anchor = decodeURIComponent(window.location.hash.slice(1));
+    const timer = window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
+
   const submitOffer = async (job) => {
     const offer = assignments[job.id] || {};
     if (!offer.rosterId || !Number(offer.price) || Number(offer.price) <= 0) {
