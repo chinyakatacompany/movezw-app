@@ -101,6 +101,13 @@ export default function BusinessDashboard() {
     return () => { active = false; };
   }, [user?.id]);
 
+  useEffect(() => {
+    if (loading || !window.location.hash) return undefined;
+    const anchor = decodeURIComponent(window.location.hash.slice(1));
+    const timer = window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
+
   const activeJobs = jobs.filter((j) => ["confirmed", "en_route_pickup", "collected", "in_transit", "delivered"].includes(j.status)).length;
   const completed = jobs.filter((j) => j.status === "completed").length;
   const earnings = jobs.filter((j) => j.status === "completed").reduce((s, j) => s + (j.accepted_price || 0), 0);
