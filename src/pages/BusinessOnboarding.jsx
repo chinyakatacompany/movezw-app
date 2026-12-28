@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { supabase } from "@/api/supabaseClient";
 import { useAuth } from "@/lib/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,6 @@ const INDUSTRIES = ["Logistics", "Retail", "Manufacturing", "Agriculture", "Cons
 export default function BusinessOnboarding() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
   const [existingApplication, setExistingApplication] = useState(null);
   const [loadingApplication, setLoadingApplication] = useState(true);
   const [form, setForm] = useState({
