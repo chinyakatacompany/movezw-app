@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useOutletContext } from "react-router-dom";
 import { ArrowLeft, Receipt, Wallet } from "lucide-react";
 import { supabase } from "@/api/supabaseClient";
 import { useAuth } from "@/lib/AuthContext";
@@ -15,6 +15,7 @@ import { toast } from "@/components/ui/use-toast";
 
 export default function BusinessWallet() {
   const { user } = useAuth();
+  const { isOwner } = useOutletContext();
   const [business, setBusiness] = useState(null);
   const [wallet, setWallet] = useState(null);
   const [transactions, setTransactions] = useState([]);
@@ -95,6 +96,7 @@ export default function BusinessWallet() {
     { key: "admin_note", header: "Admin note", render: (row) => row.admin_note || "—" },
   ];
 
+  if (!isOwner) return <div className="mx-auto max-w-3xl p-6"><h1 className="text-lg font-semibold">Owner access required</h1><p className="mt-2 text-sm text-muted-foreground">Fleet subscription balances and top-up requests are visible only to the fleet owner.</p><Link to="/business" className="mt-4 inline-flex text-sm text-primary hover:underline">Return to fleet dashboard</Link></div>;
   if (loading) return <div className="p-4 sm:p-6 max-w-6xl mx-auto"><LoadingScreen label="Loading fleet wallet…" /></div>;
   if (error) return <div className="p-4 sm:p-6 max-w-6xl mx-auto"><ErrorState message="We couldn't load the fleet subscription wallet." onRetry={load} /></div>;
   if (!business) return <div className="p-4 sm:p-6 max-w-6xl mx-auto">No fleet business was found.</div>;
