@@ -160,14 +160,22 @@ begin
 end;
 $$;
 
-create or replace function public.my_fleet_businesses()
-returns setof public.businesses
+drop function if exists public.my_fleet_businesses();
+create function public.my_fleet_businesses()
+returns table (
+  id uuid,
+  owner_id uuid,
+  company_name text,
+  industry text,
+  status text,
+  created_at timestamptz
+)
 language sql
 stable
 security definer
 set search_path = ''
-as $$
-  select b.*
+as $
+  select b.id, b.owner_id, b.company_name, b.industry, b.status::text, b.created_at
   from public.businesses b
   where b.status::text = 'active'
     and (
@@ -180,7 +188,7 @@ as $$
       )
     )
   order by b.created_at desc;
-$$;
+$;
 
 create or replace function public.my_fleet_manager_invitations()
 returns table (
