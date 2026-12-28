@@ -54,6 +54,13 @@ export default function BusinessDrivers() {
 
   useEffect(() => { void load(); }, [load]);
 
+  useEffect(() => {
+    if (loading || !window.location.hash) return undefined;
+    const anchor = decodeURIComponent(window.location.hash.slice(1));
+    const timer = window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return drivers.filter((d) => (filter === "all" || d.roster_status === filter)
