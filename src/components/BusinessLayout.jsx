@@ -12,7 +12,7 @@ const navigation = [
   { to: "/business", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/business/jobs", label: "Available jobs", icon: ClipboardList },
   { to: "/business/expenses", label: "Expenses", icon: Receipt },
-  { to: "/business/wallet", label: "Wallet & subscriptions", icon: WalletCards },
+  { to: "/business/wallet", label: "Wallet & subscriptions", icon: WalletCards },\n  { to: "/business/team", label: "Team access", icon: Users },
 ];
 
 export default function BusinessLayout() {
@@ -20,7 +20,7 @@ export default function BusinessLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const [unread, setUnread] = useState(0);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);\n  const [business, setBusiness] = useState(null);\n  const [isOwner, setIsOwner] = useState(false);
 
   useEffect(() => {
     if (!user?.id) return undefined;
@@ -36,6 +36,35 @@ export default function BusinessLayout() {
       });
     return () => { active = false; };
   }, [user?.id, location.pathname]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+    (async () => {
+      const { data, error } = await supabase.rpc("my_fleet_businesses");
+      if (error) {
+        // Backward-compatible owner lookup while the staged membership migration
+        // is not yet present in the deployed database.
+        const { data: owned, error: ownerError } = await supabase.from("businesses")
+          .select("id, owner_id, company_name, industry, status")
+          .eq("owner_id", user.id).eq("status", "active")
+          .order("created_at", { ascending: false }).limit(1);
+        if (ownerError) console.error("Could not load fleet workspace:", ownerError);
+        if (active) {
+          const row = owned?.[0] || null;
+          setBusiness(row);
+          setIsOwner(Boolean(row));
+        }
+        return;
+      }
+      const row = (data || []).find((item) => item.status === "active") || null;
+      if (active) {
+        setBusiness(row);
+        setIsOwner(Boolean(row && row.owner_id === user.id));
+      }
+    })();
+    return () => { active = false; };
+  }, [user?.id]);
 
   useEffect(() => { setMobileNavOpen(false); }, [location.pathname]);
 
@@ -121,7 +150,7 @@ export default function BusinessLayout() {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.18 }}
             >
-              <Outlet />
+              <Outlet context={{ business, isOwner }} />
             </motion.div>
           </AnimatePresence>
         </main>
