@@ -31,7 +31,7 @@ create policy account_memberships_read_own_or_admin
     )
   );
 
-revoke all on public.account_memberships from anon, authenticated;
+revoke all on public.account_memberships from public, anon, authenticated;
 grant select on public.account_memberships to authenticated;
 grant all on public.account_memberships to service_role;
 
@@ -238,6 +238,8 @@ begin
   return new;
 end;
 $function$;
+
+revoke all on function public.handle_new_user() from public, anon, authenticated;
 
 create or replace function public.ensure_my_profile()
 returns public.profiles
@@ -639,6 +641,8 @@ begin
 end;
 $function$;
 
+revoke all on function public.notify_admins_on_driver_membership() from public, anon, authenticated;
+
 -- Fleet notifications are sent to approved fleet owners by membership.
 create or replace function public.enqueue_fleet_job_alerts()
 returns trigger
@@ -673,6 +677,8 @@ begin
   return new;
 end;
 $function$;
+
+revoke all on function public.enqueue_fleet_job_alerts() from public, anon, authenticated;
 
 create or replace function public.enqueue_fleet_offer_alerts()
 returns trigger
@@ -724,5 +730,7 @@ begin
   return new;
 end;
 $function$;
+
+revoke all on function public.enqueue_fleet_offer_alerts() from public, anon, authenticated;
 
 commit;
