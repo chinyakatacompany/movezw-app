@@ -48,6 +48,12 @@ begin
      and r.linked_user_id is null
      and r.status = 'invited';
 
+  if found then
+    update auth.users
+       set raw_user_meta_data = raw_user_meta_data - 'fleet_invite_token'
+     where id = new.id;
+  end if;
+
   return new;
 end;
 $function$;
