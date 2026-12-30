@@ -459,7 +459,7 @@ export default function BusinessDashboard() {
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold">Fleet driver roster</h2>
-          <Button size="sm" variant="outline" onClick={() => setShowAddDriver(true)}><Plus className="w-4 h-4" /> Add driver</Button>
+          <Button size="sm" variant="outline" asChild><Link to="/business/drivers"><Plus className="w-4 h-4" /> Register New Driver</Link></Button>
         </div>
         <DataTable
           columns={driverColumns}
