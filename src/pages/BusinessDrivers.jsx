@@ -103,6 +103,7 @@ export default function BusinessDrivers() {
         toast({ title: "Driver invitation email sent", description: data?.message || "The driver can now register and submit documents." });
         setShowAdd(false);
         setInviteEmail("");
+        await load();
       } else {
         const url = data?.invite_url;
         if (!url) throw new Error("The invitation service did not return a registration link.");
