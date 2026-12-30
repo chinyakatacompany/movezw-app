@@ -467,7 +467,7 @@ export default function BusinessDashboard() {
           loading={false}
           searchKeys={["full_name", "phone", "invite_email", "vehicle_type", "location_area"]}
           emptyTitle="No drivers in your fleet"
-          emptySubtitle="Add a driver's email to create an invitation. No driver account is created until they sign up."
+          emptySubtitle="Invite drivers by WhatsApp, email or a fleet-specific registration link."
           emptyIcon={Users}
         />
       </div>
