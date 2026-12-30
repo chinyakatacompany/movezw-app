@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { supabase } from "@/api/supabaseClient";
 import { useAuth } from "@/lib/AuthContext";
 import {
-  Package, CheckCircle2, Gauge, DollarSign, Truck, Users, Wrench, Plus, X, Building2, TrendingUp, Activity, MapPin,
+  Package, CheckCircle2, Gauge, DollarSign, Truck, Users, Wrench, Plus, X, Building2, TrendingUp, Activity, MapPin, ShieldCheck,
 } from "lucide-react";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import PageHeader from "@/components/shared/PageHeader";
@@ -16,6 +16,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { uploadVerificationDocument } from "@/lib/documents";
+import FleetDriverTruckCards from "@/components/FleetDriverTruckCards";
 
 const NAVY = "#1e2f5e";
 
@@ -61,6 +63,10 @@ export default function BusinessDashboard() {
   const [showAddDriver, setShowAddDriver] = useState(false);
   const [saving, setSaving] = useState(false);
   const [vForm, setVForm] = useState({ vehicle_type: "Pickup", plate_number: "", model: "", capacity_kg: "" });
+  const [vehiclePhotoPath, setVehiclePhotoPath] = useState("");
+  const [registrationDocPath, setRegistrationDocPath] = useState("");
+  const [uploadingVehiclePhoto, setUploadingVehiclePhoto] = useState(false);
+  const [uploadingRegistrationDoc, setUploadingRegistrationDoc] = useState(false);
   const [dForm, setDForm] = useState({ full_name: "", phone: "", invite_email: "", vehicle_type: "Pickup", location_area: "" });
 
   const loadAll = async (bizId) => {
@@ -117,6 +123,7 @@ export default function BusinessDashboard() {
   const linkedDrivers = drivers.filter((d) => d.status === "active" && d.linked_user_id).length;
   const pendingDriverInvites = drivers.filter((d) => d.status === "invited").length;
   const availableVehicles = vehicles.filter((v) => v.status === "active" && !v.assigned_driver_id).length;
+  const assignedVehicles = vehicles.filter((v) => Boolean(v.assigned_driver_id));
   const utilization = vehicles.length ? Math.round((activeVehicles / vehicles.length) * 100) : 0;
 
   const maintenanceSoon = vehicles.filter((v) => {
@@ -136,7 +143,10 @@ export default function BusinessDashboard() {
 
   const addVehicle = async (e) => {
     e.preventDefault();
-    if (!vForm.plate_number) return;
+    if (!vForm.plate_number || !vehiclePhotoPath || !registrationDocPath) {
+      toast({ title: "Vehicle photo and registration image are required", variant: "destructive" });
+      return;
+    }
     setSaving(true);
     try {
       const { data: created, error } = await supabase
@@ -147,6 +157,8 @@ export default function BusinessDashboard() {
           plate_number: vForm.plate_number,
           model: vForm.model || undefined,
           capacity_kg: Number(vForm.capacity_kg) || undefined,
+          photo_path: vehiclePhotoPath,
+          registration_doc_path: registrationDocPath,
           status: "active",
         })
         .select()
@@ -155,6 +167,7 @@ export default function BusinessDashboard() {
       setVehicles((p) => [created, ...p]);
       setShowAddVehicle(false);
       setVForm({ vehicle_type: "Pickup", plate_number: "", model: "", capacity_kg: "" });
+      setVehiclePhotoPath(""); setRegistrationDocPath("");
       toast({ title: "Vehicle added to fleet" });
     } catch (err) {
       toast({ title: "Could not add vehicle", description: err.message, variant: "destructive" });
@@ -186,7 +199,12 @@ export default function BusinessDashboard() {
       setDrivers((p) => [created, ...p]);
       setShowAddDriver(false);
       setDForm({ full_name: "", phone: "", invite_email: "", vehicle_type: "Pickup", location_area: "" });
-      toast({ title: "Driver invitation recorded", description: "They can join by signing up with this email address." });
+      const { data: inviteResult, error: inviteError } = await supabase.functions.invoke("fleet-driver-invite", { body: { business_id: business.id, roster_id: created.id } });
+      if (inviteError || inviteResult?.error) {
+        toast({ title: "Driver added, but invitation email was not sent", description: inviteError?.message || inviteResult.error, variant: "destructive" });
+        return;
+      }
+      toast({ title: inviteResult?.email_sent ? "Driver invitation email sent" : "Driver added to fleet", description: inviteResult?.message || "The driver can now link their MoveZW account." });
     } catch (err) {
       toast({ title: "Could not add driver", description: err.message, variant: "destructive" });
     } finally {
@@ -265,6 +283,7 @@ export default function BusinessDashboard() {
   }
 
   const vehicleColumns = [
+    { key: "photo_path", header: "Photo", render: (v) => v.photo_path ? <img src={supabase.storage.from("documents").getPublicUrl(v.photo_path).data.publicUrl} alt={`${v.plate_number} vehicle`} className="h-12 w-16 rounded-lg border border-slate-200 object-cover" /> : <span className="text-xs text-slate-400">No photo</span> },
     { key: "plate_number", header: "Plate", sortable: true, render: (v) => <span className="font-semibold">{v.plate_number}</span> },
     {
       key: "vehicle_type", header: "Vehicle", sortable: true,
@@ -410,7 +429,7 @@ export default function BusinessDashboard() {
       {/* Vehicles */}
       <div id="fleet-vehicles" className="scroll-mt-20 space-y-3">
         <div className="flex items-center justify-between">
-          <div><h2 className="text-base font-semibold text-[#1e2f5e]">Fleet vehicles</h2><p id="fleet-assignments" className="mt-1 scroll-mt-20 text-xs text-slate-500">Driver & truck assignment · Choose a registered driver from the Driver column.</p></div>
+          <div><h2 className="text-base font-semibold text-[#1e2f5e]">Fleet vehicles</h2><p className="mt-1 text-xs text-slate-500">All registered vehicles, including trucks that are waiting for a driver.</p></div>
           <Button size="sm" onClick={() => setShowAddVehicle(true)}><Plus className="w-4 h-4" /> Add vehicle</Button>
         </div>
         <DataTable
@@ -424,11 +443,23 @@ export default function BusinessDashboard() {
         />
       </div>
 
+      {/* Driver & truck assignment: only vehicles with a driver already assigned */}
+      <section id="fleet-assignments" className="scroll-mt-20 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-[#1e2f5e]">Driver & Truck Assignment</h2>
+            <p className="mt-1 text-xs text-slate-500">Only drivers currently assigned to a registered truck are shown here.</p>
+          </div>
+          <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-[#2363d8]">{assignedVehicles.length} assigned</span>
+        </div>
+        <FleetDriverTruckCards businessId={business.id} drivers={drivers} vehicles={vehicles} />
+      </section>
+
       {/* Drivers */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold">Fleet driver roster</h2>
-          <Button size="sm" variant="outline" onClick={() => setShowAddDriver(true)}><Plus className="w-4 h-4" /> Add driver</Button>
+          <Button size="sm" variant="outline" asChild><Link to="/business/drivers"><Plus className="w-4 h-4" /> Register New Driver</Link></Button>
         </div>
         <DataTable
           columns={driverColumns}
@@ -436,7 +467,7 @@ export default function BusinessDashboard() {
           loading={false}
           searchKeys={["full_name", "phone", "invite_email", "vehicle_type", "location_area"]}
           emptyTitle="No drivers in your fleet"
-          emptySubtitle="Add a driver's email to create an invitation. No driver account is created until they sign up."
+          emptySubtitle="Invite drivers by WhatsApp, email or a fleet-specific registration link."
           emptyIcon={Users}
         />
       </div>
@@ -471,7 +502,38 @@ export default function BusinessDashboard() {
             <div className="space-y-2"><Label>Model</Label><Input value={vForm.model} onChange={(e) => setVForm((f) => ({ ...f, model: e.target.value }))} placeholder="Isuzu NPR" /></div>
             <div className="space-y-2"><Label>Capacity (kg)</Label><Input type="number" value={vForm.capacity_kg} onChange={(e) => setVForm((f) => ({ ...f, capacity_kg: e.target.value }))} placeholder="1500" /></div>
           </div>
-          <Button type="submit" className="w-full" disabled={saving}>{saving ? "Saving…" : "Add to fleet"}</Button>
+          <div className="space-y-2">
+            <Label>Vehicle photograph <span className="text-red-600">*</span></Label>
+            <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-slate-300 p-3 hover:border-[#2363d8]">
+              {vehiclePhotoPath ? <img src={supabase.storage.from("documents").getPublicUrl(vehiclePhotoPath).data.publicUrl} alt="Vehicle preview" className="h-16 w-24 rounded-lg object-cover" /> : <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-slate-100 text-slate-500"><Truck className="h-5 w-5" /></span>}
+              <span className="min-w-0 flex-1 text-xs text-slate-600">{uploadingVehiclePhoto ? "Uploading vehicle photo…" : vehiclePhotoPath ? "Vehicle photo uploaded — choose to replace" : "Upload a clear photograph of the vehicle"}</span>
+              <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={uploadingVehiclePhoto} onChange={async (e) => {
+                const file = e.target.files?.[0]; if (!file) return;
+                if (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) { toast({ title: "Choose a JPG, PNG or WebP image under 5 MB", variant: "destructive" }); return; }
+                setUploadingVehiclePhoto(true);
+                try { const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg"; const path = `${user.id}/fleet-vehicles/${business.id}/${crypto.randomUUID()}.${ext}`; const { error: uploadError } = await supabase.storage.from("documents").upload(path, file, { contentType: file.type, upsert: false }); if (uploadError) throw uploadError; setVehiclePhotoPath(path); }
+                catch (err) { toast({ title: "Vehicle photo upload failed", description: err.message, variant: "destructive" }); }
+                finally { setUploadingVehiclePhoto(false); e.target.value = ""; }
+              }} />
+            </label>
+          </div>
+          <div className="space-y-2">
+            <Label>Vehicle registration image <span className="text-red-600">*</span></Label>
+            <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-slate-300 p-3 hover:border-[#2363d8]">
+              <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-slate-100 text-slate-500"><ShieldCheck className="h-5 w-5" /></span>
+              <span className="min-w-0 flex-1 text-xs text-slate-600">{uploadingRegistrationDoc ? "Uploading private registration image…" : registrationDocPath ? "Registration image uploaded — choose to replace" : "Upload a clear image of the vehicle registration certificate"}</span>
+              <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={uploadingRegistrationDoc} onChange={async (e) => {
+                const file = e.target.files?.[0]; if (!file) return;
+                if (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) { toast({ title: "Choose a JPG, PNG or WebP image under 5 MB", variant: "destructive" }); return; }
+                setUploadingRegistrationDoc(true);
+                try { const path = await uploadVerificationDocument(file); setRegistrationDocPath(path); }
+                catch (err) { toast({ title: "Registration image upload failed", description: err.message, variant: "destructive" }); }
+                finally { setUploadingRegistrationDoc(false); e.target.value = ""; }
+              }} />
+            </label>
+            <p className="text-[11px] text-slate-500">The registration image is stored privately and can only be accessed by its uploader and authorised MoveZW administrators.</p>
+          </div>
+          <Button type="submit" className="w-full" disabled={saving || uploadingVehiclePhoto || uploadingRegistrationDoc || !vehiclePhotoPath || !registrationDocPath}>{saving ? "Saving…" : "Add to fleet"}</Button>
         </form>
       </Modal>
 
