@@ -122,6 +122,7 @@ export default function BusinessDashboard() {
   const linkedDrivers = drivers.filter((d) => d.status === "active" && d.linked_user_id).length;
   const pendingDriverInvites = drivers.filter((d) => d.status === "invited").length;
   const availableVehicles = vehicles.filter((v) => v.status === "active" && !v.assigned_driver_id).length;
+  const assignedVehicles = vehicles.filter((v) => Boolean(v.assigned_driver_id && v.assigned_driver_name));
   const utilization = vehicles.length ? Math.round((activeVehicles / vehicles.length) * 100) : 0;
 
   const maintenanceSoon = vehicles.filter((v) => {
@@ -427,7 +428,7 @@ export default function BusinessDashboard() {
       {/* Vehicles */}
       <div id="fleet-vehicles" className="scroll-mt-20 space-y-3">
         <div className="flex items-center justify-between">
-          <div><h2 className="text-base font-semibold text-[#1e2f5e]">Fleet vehicles</h2><p id="fleet-assignments" className="mt-1 scroll-mt-20 text-xs text-slate-500">Driver & truck assignment · Choose a registered driver from the Driver column.</p></div>
+          <div><h2 className="text-base font-semibold text-[#1e2f5e]">Fleet vehicles</h2><p className="mt-1 text-xs text-slate-500">All registered vehicles, including trucks that are waiting for a driver.</p></div>
           <Button size="sm" onClick={() => setShowAddVehicle(true)}><Plus className="w-4 h-4" /> Add vehicle</Button>
         </div>
         <DataTable
@@ -440,6 +441,26 @@ export default function BusinessDashboard() {
           emptyIcon={Truck}
         />
       </div>
+
+      {/* Driver & truck assignment: only vehicles with a driver already assigned */}
+      <section id="fleet-assignments" className="scroll-mt-20 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-[#1e2f5e]">Driver & Truck Assignment</h2>
+            <p className="mt-1 text-xs text-slate-500">Only drivers currently assigned to a registered truck are shown here.</p>
+          </div>
+          <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-[#2363d8]">{assignedVehicles.length} assigned</span>
+        </div>
+        <DataTable
+          columns={vehicleColumns}
+          data={assignedVehicles}
+          loading={false}
+          searchKeys={["plate_number", "model", "vehicle_type", "assigned_driver_name"]}
+          emptyTitle="No driver-truck assignments yet"
+          emptySubtitle="Assign a linked driver to a truck in the Fleet Vehicles section. Only completed assignments appear here."
+          emptyIcon={Users}
+        />
+      </section>
 
       {/* Drivers */}
       <div className="space-y-3">
