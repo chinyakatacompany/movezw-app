@@ -248,11 +248,10 @@ begin
          case when v.id is null then null else concat_ws(' · ', v.plate_number, v.model) end,
          r.invited_user_id,
          case
-           when r.linked_user_id is not null then 'approved'
-           when r.invited_user_id is not null and dp.profile_user_id is null then 'registration_pending'
-           when dp.verification_status::text = 'pending' then 'awaiting_approval'
            when dp.verification_status::text = 'rejected' then 'rejected'
+           when dp.verification_status::text = 'pending' then 'awaiting_approval'
            when dp.verification_status::text = 'approved' then 'approved'
+           when r.invited_user_id is not null and dp.profile_user_id is null then 'registration_pending'
            when r.invite_token_hash is not null then 'invitation_sent'
            else 'invitation_created'
          end,
