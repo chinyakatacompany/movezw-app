@@ -40,6 +40,7 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => ({}));
     const businessId = typeof body.business_id === "string" ? body.business_id : "";
+    const rosterId = typeof body.roster_id === "string" ? body.roster_id : "";
     const channel = body.channel === "email" ? "email" : "link";
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     if (!businessId) return json({ error: "A fleet account is required." }, 400);
@@ -61,19 +62,40 @@ Deno.serve(async (req) => {
 
     // Create an invitation-only roster placeholder. It cannot be assigned or
     // receive jobs: status stays 'invited' and linked_user_id stays null.
-    const { data: roster, error: rosterError } = await admin.from("fleet_driver_roster").insert({
-      business_id: businessId,
-      owner_id: caller.id,
-      full_name: "Pending driver registration",
-      phone: null,
-      invite_email: email || null,
-      vehicle_type: "Pickup",
-      status: "invited",
-      invite_token_hash: tokenHash,
-      invite_expires_at: expiresAt,
-      invite_sent_at: new Date().toISOString(),
-    }).select("id").single();
-    if (rosterError) throw rosterError;
+    let rosterIdToUse = rosterId;
+    if (rosterId) {
+      const { data: existingRoster, error: existingRosterError } = await admin.from("fleet_driver_roster")
+        .select("id,business_id,invite_email,invited_user_id,linked_user_id,status")
+        .eq("id", rosterId).eq("business_id", businessId).maybeSingle();
+      if (existingRosterError) throw existingRosterError;
+      if (!existingRoster) return json({ error: "The fleet invitation record could not be found." }, 404);
+      if (existingRoster.invited_user_id || existingRoster.linked_user_id) return json({ error: "This driver has already accepted the invitation and is awaiting or has completed admin verification." }, 409);
+      if (existingRoster.status !== "invited") return json({ error: "Only pending fleet invitations can be resent." }, 409);
+      if (email && existingRoster.invite_email && existingRoster.invite_email.toLowerCase() !== email) return json({ error: "The resend email must match the email on the original invitation." }, 409);
+      const { error: updateError } = await admin.from("fleet_driver_roster").update({
+        invite_email: email || existingRoster.invite_email,
+        invite_token_hash: tokenHash,
+        invite_expires_at: expiresAt,
+        invite_sent_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }).eq("id", rosterId).eq("business_id", businessId);
+      if (updateError) throw updateError;
+    } else {
+      const { data: createdRoster, error: rosterError } = await admin.from("fleet_driver_roster").insert({
+        business_id: businessId,
+        owner_id: caller.id,
+        full_name: "Pending driver registration",
+        phone: null,
+        invite_email: email || null,
+        vehicle_type: "Pickup",
+        status: "invited",
+        invite_token_hash: tokenHash,
+        invite_expires_at: expiresAt,
+        invite_sent_at: new Date().toISOString(),
+      }).select("id").single();
+      if (rosterError) throw rosterError;
+      rosterIdToUse = createdRoster.id;
+    }
 
     const inviteUrl = `${SITE_URL}/register?role=driver&fleet_invite=${encodeURIComponent(token)}`;
     if (channel === "link") {
@@ -82,7 +104,7 @@ Deno.serve(async (req) => {
 
     const resendKey = Deno.env.get("RESEND_API_KEY");
     if (!resendKey) {
-      await admin.from("fleet_driver_roster").delete().eq("id", roster.id);
+      await admin.from("fleet_driver_roster").delete().eq("id", rosterIdToUse);
       return json({ error: "Email invitations are not configured. Use WhatsApp or copy the invitation link instead." }, 503);
     }
 
