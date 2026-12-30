@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { uploadVerificationDocument } from "@/lib/documents";
+import FleetDriverTruckCards from "@/components/FleetDriverTruckCards";
 
 const NAVY = "#1e2f5e";
 
@@ -451,15 +452,7 @@ export default function BusinessDashboard() {
           </div>
           <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-[#2363d8]">{assignedVehicles.length} assigned</span>
         </div>
-        <DataTable
-          columns={vehicleColumns}
-          data={assignedVehicles}
-          loading={false}
-          searchKeys={["plate_number", "model", "vehicle_type", "assigned_driver_name"]}
-          emptyTitle="No driver-truck assignments yet"
-          emptySubtitle="Assign a linked driver to a truck in the Fleet Vehicles section. Only completed assignments appear here."
-          emptyIcon={Users}
-        />
+        <FleetDriverTruckCards drivers={drivers} vehicles={vehicles} />
       </section>
 
       {/* Drivers */}
