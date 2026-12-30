@@ -135,6 +135,64 @@ $function$;
 revoke all on function public.accept_fleet_driver_invitation(text) from public, anon;
 grant execute on function public.accept_fleet_driver_invitation(text) to authenticated;
 
+-- Fleet owners can manage their roster but cannot self-link, self-approve,
+-- or forge an invitation through direct table writes. Admin/service workflows
+-- are the only paths that can change the protected membership fields.
+create or replace function public.guard_fleet_driver_roster_membership()
+returns trigger
+language plpgsql
+set search_path = ''
+as $function$
+begin
+  if auth.uid() is null or public.is_admin() then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    new.status := 'invited';
+    new.linked_user_id := null;
+    new.invited_user_id := null;
+    new.invite_token_hash := null;
+    new.invite_expires_at := null;
+    new.invite_sent_at := null;
+    new.invite_accepted_at := null;
+  else
+    if new.linked_user_id is distinct from old.linked_user_id
+       or new.invited_user_id is distinct from old.invited_user_id
+       or new.invite_token_hash is distinct from old.invite_token_hash
+       or new.invite_expires_at is distinct from old.invite_expires_at
+       or new.invite_sent_at is distinct from old.invite_sent_at
+       or new.invite_accepted_at is distinct from old.invite_accepted_at then
+      raise exception 'Only the secure invitation and MoveZW approval workflows may change fleet membership.'
+        using errcode = '42501';
+    end if;
+
+    if new.status is distinct from old.status then
+      if old.status = 'active' and new.status = 'inactive' then
+        null; -- Fleet managers may deactivate an already approved driver.
+      elsif old.status = 'inactive' and new.status = 'active'
+            and old.linked_user_id is not null
+            and exists (
+              select 1 from public.driver_profiles d
+              where d.user_id = old.linked_user_id
+                and d.verification_status::text = 'approved'
+            ) then
+        null; -- Re-enable only an already verified, linked driver.
+      else
+        raise exception 'A fleet driver can only be activated after MoveZW Admin approval.'
+          using errcode = '42501';
+      end if;
+    end if;
+  end if;
+  return new;
+end;
+$function$;
+
+drop trigger if exists guard_fleet_driver_roster_membership on public.fleet_driver_roster;
+create trigger guard_fleet_driver_roster_membership
+  before insert or update on public.fleet_driver_roster
+  for each row execute function public.guard_fleet_driver_roster_membership();
+
 -- Driver accounts may edit their own documents, but never their own
 -- verification decision. Service-role admin workflows have auth.uid() IS NULL;
 -- signed-in admin actions are separately permitted by is_admin().
