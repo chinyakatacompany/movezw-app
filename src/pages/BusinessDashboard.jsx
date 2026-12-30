@@ -452,7 +452,7 @@ export default function BusinessDashboard() {
           </div>
           <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-[#2363d8]">{assignedVehicles.length} assigned</span>
         </div>
-        <FleetDriverTruckCards drivers={drivers} vehicles={vehicles} />
+        <FleetDriverTruckCards businessId={business.id} drivers={drivers} vehicles={vehicles} />
       </section>
 
       {/* Drivers */}
