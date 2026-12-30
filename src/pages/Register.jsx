@@ -22,6 +22,17 @@ export default function Register() {
   // "Become a Driver" / "Book Transport" land pre-selected instead of
   // requiring a second click.
   const roleParam = searchParams.get("role");
+  const [fleetInviteToken] = useState(() => searchParams.get("fleet_invite")?.trim() || "");
+
+  useEffect(() => {
+    if (!searchParams.has("fleet_invite")) return;
+    const cleanParams = new URLSearchParams(searchParams);
+    cleanParams.delete("fleet_invite");
+    navigate({
+      pathname: location.pathname,
+      search: cleanParams.toString() ? `?${cleanParams.toString()}` : "",
+    }, { replace: true });
+  }, [location.pathname, navigate, searchParams]);
   const [accountType, setAccountType] = useState(
     roleParam === "driver" || roleParam === "fleet_owner" ? roleParam : "customer"
   );
@@ -64,6 +75,11 @@ export default function Register() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    if (fleetInviteToken && accountType !== "driver") {
+      setError("This link is a Driver invitation. Keep Driver selected to accept it.");
+      setAccountType("driver");
+      return;
+    }
     if (!agreedToTerms) {
       setError("You must agree to the Terms of Service to create an account");
       return;
@@ -113,6 +129,14 @@ export default function Register() {
       if (membershipError) {
         setError(getErrorMessage(membershipError));
         return;
+      }
+      if (fleetInviteToken) {
+        const { error: acceptError } = await supabase.rpc("accept_fleet_driver_invitation", { p_token: fleetInviteToken });
+        if (acceptError) {
+          setLoading(false);
+          setError(getErrorMessage(acceptError));
+          return;
+        }
       }
       localStorage.setItem("movezw_login_role", accountType);
       window.location.href = accountType === "fleet_owner"
@@ -186,7 +210,12 @@ export default function Register() {
       // email confirmation reliably, since that link is often opened in a
       // different tab/app.
       options: {
-        data: { full_name: fullName, phone, role: accountType },
+        data: {
+          full_name: fullName,
+          phone,
+          role: accountType,
+          ...(fleetInviteToken && accountType === "driver" ? { fleet_invite_token: fleetInviteToken } : {}),
+        },
         // Hardcoded, not window.location.origin — inside the native
         // Android app that's https://localhost (Capacitor's WebView
         // origin), not the real site, which would send a confirmation
