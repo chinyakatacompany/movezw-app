@@ -30,6 +30,11 @@ export default function BusinessJobs() {
     try { return localStorage.getItem("movezw-fleet-job-ringtone") === "on"; } catch { return false; }
   });
   const seenJobIds = useRef(null);
+  const ringtoneEnabledRef = useRef(ringtoneEnabled);
+  const pageRef = useRef(page);
+
+  useEffect(() => { ringtoneEnabledRef.current = ringtoneEnabled; }, [ringtoneEnabled]);
+  useEffect(() => { pageRef.current = page; }, [page]);
 
   const load = useCallback(async (nextPage = page, background = false) => {
     if (background) setRefreshing(true); else setLoading(true);
@@ -47,7 +52,7 @@ export default function BusinessJobs() {
         seenJobIds.current = nextIds;
       } else {
         const hasNewJobs = rows.some((job) => !seenJobIds.current.has(job.id));
-        if (hasNewJobs && ringtoneEnabled) void playFleetJobRingtone();
+        if (background && hasNewJobs && ringtoneEnabledRef.current) void playFleetJobRingtone();
         seenJobIds.current = new Set([...seenJobIds.current, ...nextIds]);
       }
       setJobs(rows);
@@ -61,15 +66,15 @@ export default function BusinessJobs() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [page, user?.id, ringtoneEnabled]);
+  }, [page, user?.id]);
 
   useEffect(() => {
     void load(1);
     const channel = supabase.channel(`fleet-available-jobs-${user?.id}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "transport_requests" }, () => { void load(page, true); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "transport_requests" }, () => { void load(pageRef.current, true); })
       .subscribe();
     const refreshOnResume = () => {
-      if (document.visibilityState === "visible") void load(page, true);
+      if (document.visibilityState === "visible") void load(pageRef.current, true);
     };
     const poll = window.setInterval(refreshOnResume, 30000);
     window.addEventListener("focus", refreshOnResume);
