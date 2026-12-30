@@ -122,7 +122,7 @@ export default function BusinessDashboard() {
   const linkedDrivers = drivers.filter((d) => d.status === "active" && d.linked_user_id).length;
   const pendingDriverInvites = drivers.filter((d) => d.status === "invited").length;
   const availableVehicles = vehicles.filter((v) => v.status === "active" && !v.assigned_driver_id).length;
-  const assignedVehicles = vehicles.filter((v) => Boolean(v.assigned_driver_id && v.assigned_driver_name));
+  const assignedVehicles = vehicles.filter((v) => Boolean(v.assigned_driver_id));
   const utilization = vehicles.length ? Math.round((activeVehicles / vehicles.length) * 100) : 0;
 
   const maintenanceSoon = vehicles.filter((v) => {
