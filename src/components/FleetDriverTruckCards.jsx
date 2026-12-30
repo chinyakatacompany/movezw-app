@@ -4,8 +4,8 @@ import { supabase } from "@/api/supabaseClient";
 
 const initials = (name = "") => name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "D";
 
-export default function FleetDriverTruckCards({ drivers = [], vehicles = [] }) {
-  const [profiles, setProfiles] = useState({});
+export default function FleetDriverTruckCards({ businessId, drivers = [], vehicles = [] }) {
+  const [directory, setDirectory] = useState({});
   const [loading, setLoading] = useState(true);
   const [profileError, setProfileError] = useState(false);
 
@@ -20,36 +20,36 @@ export default function FleetDriverTruckCards({ drivers = [], vehicles = [] }) {
 
   useEffect(() => {
     let alive = true;
-    const loadProfiles = async () => {
-      const userIds = [...new Set(assigned.map(({ driver }) => driver.linked_user_id).filter(Boolean))];
-      if (!userIds.length) {
-        if (alive) { setProfiles({}); setLoading(false); setProfileError(false); }
+    const loadDirectory = async () => {
+      if (!businessId || !assigned.length) {
+        if (alive) { setDirectory({}); setLoading(false); setProfileError(false); }
         return;
       }
       setLoading(true);
       setProfileError(false);
-      const { data, error } = await supabase
-        .from("driver_profiles")
-        .select("user_id, full_name, phone, profile_picture_url, verification_status")
-        .in("user_id", userIds);
+      // Use the existing fleet-scoped directory RPC. It applies the database's
+      // fleet access rules and returns the approved driver's profile photo/phone.
+      const { data, error } = await supabase.rpc("fleet_business_driver_directory", {
+        p_business_id: businessId,
+      });
       if (!alive) return;
       if (error) {
         console.error("Could not load verified driver profiles for truck assignments:", error);
         setProfileError(true);
-        setProfiles({});
+        setDirectory({});
       } else {
         const next = {};
-        (data || []).forEach((profile) => { next[profile.user_id] = profile; });
-        setProfiles(next);
+        (data || []).forEach((profile) => { next[profile.roster_id] = profile; });
+        setDirectory(next);
       }
       setLoading(false);
     };
-    void loadProfiles();
+    void loadDirectory();
     return () => { alive = false; };
-  }, [assigned]);
+  }, [businessId, assigned]);
 
   const visible = assigned.filter(({ driver }) =>
-    profiles[driver.linked_user_id]?.verification_status === "approved"
+    directory[driver.id]?.verification_status === "approved"
   );
 
   return (
@@ -65,7 +65,7 @@ export default function FleetDriverTruckCards({ drivers = [], vehicles = [] }) {
       ) : visible.length ? (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {visible.map(({ driver, vehicle }) => {
-            const profile = profiles[driver.linked_user_id];
+            const profile = directory[driver.id];
             const name = profile.full_name || driver.full_name || "Fleet driver";
             const phone = profile.phone || driver.phone;
             return (
