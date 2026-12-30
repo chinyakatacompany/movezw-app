@@ -29,7 +29,7 @@ export default function FleetDriverTruckCards({ businessId, drivers = [], vehicl
       setProfileError(false);
       // Use the existing fleet-scoped directory RPC. It applies the database's
       // fleet access rules and returns the approved driver's profile photo/phone.
-      const { data, error } = await supabase.rpc("fleet_business_driver_directory", {
+      const { data, error } = await supabase.rpc("fleet_business_driver_directory_v2", {
         p_business_id: businessId,
       });
       if (!alive) return;
