@@ -144,7 +144,9 @@ language plpgsql
 set search_path = ''
 as $function$
 begin
-  if auth.uid() is null or public.is_admin() then
+  -- Trusted SECURITY DEFINER functions execute as their owner (postgres),
+  -- while direct Data API writes execute as authenticated/anon.
+  if current_user not in ('authenticated', 'anon') or public.is_admin() then
     return new;
   end if;
 
@@ -202,7 +204,7 @@ language plpgsql
 set search_path = ''
 as $function$
 begin
-  if auth.uid() is not null and not public.is_admin() then
+  if current_user in ('authenticated', 'anon') and not public.is_admin() then
     if tg_op = 'INSERT' and new.verification_status is distinct from 'pending' then
       raise exception 'Driver verification status is assigned only by MoveZW Admin.'
         using errcode = '42501';
