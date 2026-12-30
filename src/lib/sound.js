@@ -79,24 +79,29 @@ export async function playFleetJobRingtone() {
       [1318, 3.42, 0.38], [1568, 3.86, 0.38], [1760, 4.30, 0.85],
       [1318, 5.35, 0.38], [1568, 5.79, 0.38], [1760, 6.23, 0.85],
     ];
-    pattern.forEach(([frequency, offset, duration]) => {
-      const oscillator = ctx.createOscillator();
-      const gain = ctx.createGain();
-      oscillator.type = "triangle";
-      oscillator.frequency.setValueAtTime(frequency, now + offset);
-      gain.gain.setValueAtTime(0.0001, now + offset);
-      gain.gain.linearRampToValueAtTime(0.62, now + offset + 0.025);
-      gain.gain.setValueAtTime(0.62, now + offset + duration * 0.72);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + duration);
-      oscillator.connect(gain).connect(ctx.destination);
-      oscillator.start(now + offset);
-      oscillator.stop(now + offset + duration + 0.02);
-      fleetRingtoneNodes.push(oscillator);
-    });
+    // Repeat the full alert three times (~23 seconds). A user can stop it
+    // from the Available Jobs page; device volume remains under OS control.
+    for (let cycle = 0; cycle < 3; cycle += 1) {
+      pattern.forEach(([frequency, offset, duration]) => {
+        const start = now + cycle * 7.6 + offset;
+        const oscillator = ctx.createOscillator();
+        const gain = ctx.createGain();
+        oscillator.type = "triangle";
+        oscillator.frequency.setValueAtTime(frequency, start);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.linearRampToValueAtTime(0.72, start + 0.025);
+        gain.gain.setValueAtTime(0.72, start + duration * 0.72);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+        oscillator.connect(gain).connect(ctx.destination);
+        oscillator.start(start);
+        oscillator.stop(start + duration + 0.02);
+        fleetRingtoneNodes.push(oscillator);
+      });
+    }
     fleetRingtoneTimer = window.setTimeout(() => {
       fleetRingtoneNodes = [];
       fleetRingtoneTimer = null;
-    }, 7600);
+    }, 23000);
   } catch (_) {
     stopFleetJobRingtone();
   }
