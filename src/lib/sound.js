@@ -53,3 +53,51 @@ export async function playNotificationChime() {
     // push, the OS notification's own sound) still gets the alert across.
   }
 }
+
+let fleetRingtoneTimer = null;
+let fleetRingtoneNodes = [];
+
+export function stopFleetJobRingtone() {
+  if (fleetRingtoneTimer) window.clearTimeout(fleetRingtoneTimer);
+  fleetRingtoneTimer = null;
+  fleetRingtoneNodes.forEach((node) => { try { node.stop(); } catch {} });
+  fleetRingtoneNodes = [];
+}
+
+// A longer, more prominent alert for fleet bidding opportunities. Device
+// media volume and OS focus settings still control the final audible level.
+export async function playFleetJobRingtone() {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    if (ctx.state === "suspended") await ctx.resume();
+    stopFleetJobRingtone();
+    const now = ctx.currentTime;
+    const pattern = [
+      [1046, 0.00, 0.38], [1318, 0.44, 0.38], [1568, 0.88, 0.62],
+      [1046, 1.72, 0.38], [1318, 2.16, 0.38], [1568, 2.60, 0.62],
+      [1318, 3.42, 0.38], [1568, 3.86, 0.38], [1760, 4.30, 0.85],
+      [1318, 5.35, 0.38], [1568, 5.79, 0.38], [1760, 6.23, 0.85],
+    ];
+    pattern.forEach(([frequency, offset, duration]) => {
+      const oscillator = ctx.createOscillator();
+      const gain = ctx.createGain();
+      oscillator.type = "triangle";
+      oscillator.frequency.setValueAtTime(frequency, now + offset);
+      gain.gain.setValueAtTime(0.0001, now + offset);
+      gain.gain.linearRampToValueAtTime(0.62, now + offset + 0.025);
+      gain.gain.setValueAtTime(0.62, now + offset + duration * 0.72);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + duration);
+      oscillator.connect(gain).connect(ctx.destination);
+      oscillator.start(now + offset);
+      oscillator.stop(now + offset + duration + 0.02);
+      fleetRingtoneNodes.push(oscillator);
+    });
+    fleetRingtoneTimer = window.setTimeout(() => {
+      fleetRingtoneNodes = [];
+      fleetRingtoneTimer = null;
+    }, 7600);
+  } catch (_) {
+    stopFleetJobRingtone();
+  }
+}
