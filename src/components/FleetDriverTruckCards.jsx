@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Phone, Truck, UserRound, AlertCircle } from "lucide-react";
 import { supabase } from "@/api/supabaseClient";
 
-const initials = (name = "") => name.trim().split(/\\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "D";
+const initials = (name = "") => name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "D";
 
 export default function FleetDriverTruckCards({ drivers = [], vehicles = [] }) {
   const [profiles, setProfiles] = useState({});
@@ -85,7 +85,7 @@ export default function FleetDriverTruckCards({ drivers = [], vehicles = [] }) {
                     <p className="text-[10px] font-bold uppercase tracking-wider text-[#2363d8]">Assigned driver</p>
                     <h3 className="mt-1 break-words text-base font-bold leading-tight text-[#1e2f5e]">{name}</h3>
                     {phone ? (
-                      <a href={`tel:${phone.replace(/[^+\\d]/g, "")}`} className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-[#2363d8] hover:underline">
+                      <a href={`tel:${phone.replace(/[^+\d]/g, "")}`} className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-[#2363d8] hover:underline">
                         <Phone className="h-4 w-4" />{phone}
                       </a>
                     ) : (
