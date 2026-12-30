@@ -149,7 +149,8 @@ $function$;
 
 drop trigger if exists require_driver_identity_documents on public.driver_profiles;
 create trigger require_driver_identity_documents
-  before insert on public.driver_profiles
+  before insert or update of national_id_url, driver_licence_url, profile_picture_url
+  on public.driver_profiles
   for each row execute function public.require_driver_identity_documents();
 
 -- A fleet vehicle cannot be created without both images. Updates that only
