@@ -199,4 +199,85 @@ create trigger activate_approved_fleet_driver
   on public.driver_profiles
   for each row execute function public.activate_approved_fleet_driver();
 
+
+-- Fleet managers need a clear lifecycle view without treating an applicant as
+-- an active fleet driver. The v2 directory exposes the invited applicant's
+-- verification state while retaining the original fleet-scoped authorization.
+create or replace function public.fleet_business_driver_directory_v2(p_business_id uuid)
+returns table(
+  roster_id uuid,
+  full_name text,
+  phone text,
+  invite_email text,
+  roster_status text,
+  linked_user_id uuid,
+  profile_picture_url text,
+  verification_status text,
+  availability_status text,
+  completed_jobs numeric,
+  rating_avg numeric,
+  vehicle_id uuid,
+  vehicle_label text,
+  invited_user_id uuid,
+  application_status text,
+  invite_accepted_at timestamptz
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $function$
+begin
+  if auth.uid() is null or not public.fleet_business_access(p_business_id, true) then
+    raise exception 'Not authorized to view this fleet' using errcode = '42501';
+  end if;
+
+  return query
+  select r.id,
+         coalesce(nullif(dp.full_name, ''), nullif(p.full_name, ''), r.full_name),
+         coalesce(nullif(dp.phone, ''), nullif(p.phone, ''), r.phone),
+         r.invite_email,
+         r.status,
+         r.linked_user_id,
+         dp.profile_picture_url,
+         dp.verification_status::text,
+         dp.availability_status::text,
+         dp.completed_jobs,
+         dp.rating_avg,
+         v.id,
+         case when v.id is null then null else concat_ws(' · ', v.plate_number, v.model) end,
+         r.invited_user_id,
+         case
+           when r.linked_user_id is not null then 'approved'
+           when r.invited_user_id is not null and dp.profile_user_id is null then 'registration_pending'
+           when dp.verification_status::text = 'pending' then 'awaiting_approval'
+           when dp.verification_status::text = 'rejected' then 'rejected'
+           when dp.verification_status::text = 'approved' then 'approved'
+           when r.invite_token_hash is not null then 'invitation_sent'
+           else 'invitation_created'
+         end,
+         r.invite_accepted_at
+    from public.fleet_driver_roster r
+    left join public.profiles p on p.id = coalesce(r.linked_user_id, r.invited_user_id)
+    left join lateral (
+      select d.user_id as profile_user_id, d.full_name, d.phone, d.profile_picture_url,
+             d.verification_status, d.availability_status, d.completed_jobs, d.rating_avg
+        from public.driver_profiles d
+       where d.user_id = coalesce(r.linked_user_id, r.invited_user_id)
+       order by d.created_at desc limit 1
+    ) dp on true
+    left join lateral (
+      select fv.id, fv.plate_number, fv.model
+        from public.fleet_vehicles fv
+       where fv.business_id = r.business_id and fv.assigned_driver_id = r.id
+       order by fv.created_at desc limit 1
+    ) v on true
+   where r.business_id = p_business_id
+   order by r.created_at desc;
+end;
+$function$;
+
+revoke all on function public.fleet_business_driver_directory_v2(uuid) from public, anon;
+grant execute on function public.fleet_business_driver_directory_v2(uuid) to authenticated;
+
 commit;
