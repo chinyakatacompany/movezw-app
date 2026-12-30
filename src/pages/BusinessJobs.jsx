@@ -9,7 +9,7 @@ import { LoadingScreen, ErrorState } from "@/components/shared/Loaders";
 import PageHeader from "@/components/shared/PageHeader";
 import { formatMoney, formatDate } from "@/lib/movezw";
 import { toast } from "@/components/ui/use-toast";
-import { playFleetJobRingtone } from "@/lib/sound";
+import { playFleetJobRingtone, stopFleetJobRingtone } from "@/lib/sound";
 
 const PAGE_SIZE = 20;
 
@@ -23,6 +23,7 @@ export default function BusinessJobs() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [driverError, setDriverError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [savingId, setSavingId] = useState(null);
   const [expandedJobId, setExpandedJobId] = useState(null);
@@ -40,12 +41,10 @@ export default function BusinessJobs() {
     if (background) setRefreshing(true); else setLoading(true);
     setError(false);
     try {
-      const [jobsResult, driverResult] = await Promise.all([
-        supabase.rpc("fleet_available_jobs", { p_page: nextPage, p_page_size: PAGE_SIZE }),
-        supabase.rpc("fleet_eligible_drivers"),
-      ]);
+      // Load customer jobs independently so an optional driver lookup failure
+      // never hides successfully returned jobs.
+      const jobsResult = await supabase.rpc("fleet_available_jobs", { p_page: nextPage, p_page_size: PAGE_SIZE });
       if (jobsResult.error) throw jobsResult.error;
-      if (driverResult.error) console.warn("Eligible fleet drivers are temporarily unavailable:", driverResult.error);
       const rows = jobsResult.data || [];
       const nextIds = new Set(rows.map((job) => job.id));
       if (seenJobIds.current === null) {
@@ -57,7 +56,15 @@ export default function BusinessJobs() {
       }
       setJobs(rows);
       setTotal(Number(rows[0]?.total_count || 0));
-      setDrivers(driverResult.error ? [] : (driverResult.data || []));
+      const driverResult = await supabase.rpc("fleet_eligible_drivers");
+      if (driverResult.error) {
+        console.warn("Eligible fleet drivers are temporarily unavailable:", driverResult.error);
+        setDrivers([]);
+        setDriverError("Customer jobs are available to browse, but the eligible driver list could not be loaded. You cannot submit a fleet offer until this is resolved.");
+      } else {
+        setDrivers(driverResult.data || []);
+        setDriverError("");
+      }
       setPage(nextPage);
     } catch (e) {
       console.error("Fleet available jobs failed:", e);
@@ -82,6 +89,7 @@ export default function BusinessJobs() {
       window.clearInterval(poll);
       window.removeEventListener("focus", refreshOnResume);
       void supabase.removeChannel(channel);
+      stopFleetJobRingtone();
     };
   }, [user?.id]);
 
@@ -131,6 +139,7 @@ export default function BusinessJobs() {
         }} className={ringtoneEnabled ? "bg-[#2363d8] text-white" : "border-[#1e2f5e] text-[#1e2f5e]"}>
           <BellRing className="mr-2 h-4 w-4" />{ringtoneEnabled ? "Ringtone on" : "Enable loud ringtone"}
         </Button>
+        <Button variant="outline" onClick={stopFleetJobRingtone} className="border-amber-300 text-amber-800">Stop ringtone</Button>
         <Button variant="outline" onClick={() => load(page, true)} disabled={refreshing} className="border-[#1e2f5e] text-[#1e2f5e]"><RefreshCw className={`mr-2 h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />Refresh</Button>
       </div>} />
     <div className="grid gap-3 sm:grid-cols-3">
@@ -142,7 +151,7 @@ export default function BusinessJobs() {
       <div><h2 className="font-semibold text-[#1e2f5e]">Customer job board</h2><p className="mt-1 text-xs text-slate-500">All currently open customer requests, newest first. No vehicle-size filter is applied here.</p></div>
       <div className="relative w-full sm:max-w-sm"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter this page by route or cargo…" className="pl-9" /></div>
     </div>
-    {!drivers.length && <div className="rounded-xl border border-orange-200 bg-orange-50 p-4 text-sm text-orange-900">You can browse all open customer jobs, but cannot submit a fleet offer until at least one linked, verified and online driver is available.</div>}
+    {driverError && <div className="rounded-xl border border-orange-200 bg-orange-50 p-4 text-sm text-orange-900">{driverError}</div>}{!driverError && !drivers.length && <div className="rounded-xl border border-orange-200 bg-orange-50 p-4 text-sm text-orange-900">You can browse all open customer jobs, but cannot submit a fleet offer until at least one linked, verified and online driver is available.</div>}
     {!visibleJobs.length ? <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center"><Package className="mx-auto h-9 w-9 text-slate-300" /><h3 className="mt-3 font-semibold text-[#1e2f5e]">{jobs.length ? "No matching jobs on this page" : "No open customer jobs right now"}</h3><p className="mt-1 text-sm text-slate-500">{jobs.length ? "Try another search term or move to another page." : "New customer transport requests will appear here when they are posted and open."}</p></div>
     : <div className="grid gap-3 sm:grid-cols-2">
       {visibleJobs.map((job) => {
