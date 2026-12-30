@@ -140,7 +140,7 @@ begin
     or nullif(trim(new.driver_licence_url), '') is null
     or nullif(trim(new.profile_picture_url), '') is null
   ) then
-    raise exception 'A National ID image, driver's licence image, and profile picture are required before driver onboarding can be submitted.'
+    raise exception 'A National ID image, driver''s licence image, and profile picture are required before driver onboarding can be submitted.'
       using errcode = '22023';
   end if;
   return new;
