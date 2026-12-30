@@ -141,7 +141,7 @@ Deno.serve(async (req) => {
     if (!mailResponse.ok) {
       const detail = await mailResponse.text();
       console.error("Resend fleet invitation failed:", detail);
-      await admin.from("fleet_driver_roster").delete().eq("id", roster.id);
+      await admin.from("fleet_driver_roster").delete().eq("id", rosterIdToUse);
       return json({ error: "The email provider rejected the invitation. Check the configured sender domain and try again." }, 502);
     }
     return json({ ok: true, email_sent: true, expires_at: expiresAt, message: `Driver registration invitation sent to ${email}. The fleet link activates only after admin approval.` });
