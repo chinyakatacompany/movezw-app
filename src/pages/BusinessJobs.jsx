@@ -124,7 +124,7 @@ export default function BusinessJobs() {
   };
 
   if (loading) return <div className="p-5"><LoadingScreen label="Loading customer jobs…" /></div>;
-  if (error) return <div className="p-5"><ErrorState message="We couldn't load customer jobs or eligible fleet drivers." onRetry={() => load(page)} /></div>;
+  if (error) return <div className="p-5"><ErrorState message="We couldn't load customer jobs." onRetry={() => load(page)} /></div>;
 
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   return <div className="space-y-5 p-4 sm:p-6">
