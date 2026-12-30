@@ -1,0 +1,173 @@
+begin;
+
+-- A fleet invitation records the exact fleet before a driver registers.
+-- The driver is NOT added to the operational roster until MoveZW approves
+-- their submitted identity documents.
+alter table public.fleet_driver_roster
+  add column if not exists invited_user_id uuid references auth.users(id) on delete set null;
+
+alter table public.fleet_driver_roster
+  alter column full_name set default 'Pending driver registration';
+
+create index if not exists fleet_driver_roster_invited_user_idx
+  on public.fleet_driver_roster(invited_user_id)
+  where invited_user_id is not null;
+
+create or replace function public.link_fleet_driver_invitation()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_token text := new.raw_user_meta_data ->> 'fleet_invite_token';
+  v_token_hash text;
+begin
+  if new.email is null or new.email_confirmed_at is null or nullif(v_token, '') is null then
+    return new;
+  end if;
+
+  if not exists (
+    select 1 from public.account_memberships m
+    where m.user_id = new.id and m.role = 'driver'
+  ) then
+    return new;
+  end if;
+
+  v_token_hash := encode(extensions.digest(convert_to(v_token, 'UTF8'), 'sha256'), 'hex');
+
+  -- Bind the confirmed applicant to the invitation, but do not activate or
+  -- link the operational fleet roster before admin approval.
+  update public.fleet_driver_roster r
+     set invited_user_id = new.id,
+         invite_email = coalesce(r.invite_email, lower(new.email)),
+         invite_accepted_at = now(),
+         invite_token_hash = null,
+         invite_expires_at = null,
+         updated_at = now()
+   where r.invite_token_hash = v_token_hash
+     and r.invite_expires_at > now()
+     and (r.invite_email is null or lower(r.invite_email) = lower(new.email))
+     and r.invited_user_id is null
+     and r.linked_user_id is null
+     and r.status = 'invited';
+
+  if found then
+    update auth.users
+       set raw_user_meta_data = raw_user_meta_data - 'fleet_invite_token'
+     where id = new.id;
+  end if;
+
+  return new;
+end;
+$function$;
+
+revoke all on function public.link_fleet_driver_invitation() from public, anon, authenticated;
+drop trigger if exists zzz_link_fleet_driver_invitation on auth.users;
+create trigger zzz_link_fleet_driver_invitation
+  after insert or update of email_confirmed_at on auth.users
+  for each row execute function public.link_fleet_driver_invitation();
+
+create or replace function public.accept_fleet_driver_invitation(p_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_email text;
+  v_token_hash text;
+  v_roster public.fleet_driver_roster%rowtype;
+begin
+  if v_uid is null or nullif(trim(p_token), '') is null or length(p_token) > 256 then
+    raise exception 'A valid signed-in invitation is required.' using errcode = '42501';
+  end if;
+
+  select lower(u.email) into v_email
+  from auth.users u
+  where u.id = v_uid and u.email_confirmed_at is not null;
+
+  if v_email is null then
+    raise exception 'Confirm your email address before accepting this fleet invitation.' using errcode = '42501';
+  end if;
+
+  if not exists (
+    select 1 from public.account_memberships m
+    where m.user_id = v_uid and m.role = 'driver'
+  ) then
+    raise exception 'Add the Driver account to your MoveZW login before accepting this invitation.' using errcode = '42501';
+  end if;
+
+  v_token_hash := encode(extensions.digest(convert_to(trim(p_token), 'UTF8'), 'sha256'), 'hex');
+
+  select * into v_roster
+  from public.fleet_driver_roster r
+  where r.invite_token_hash = v_token_hash
+    and r.invite_expires_at > now()
+    and (r.invite_email is null or lower(r.invite_email) = v_email)
+    and r.invited_user_id is null
+    and r.linked_user_id is null
+    and r.status = 'invited'
+  for update;
+
+  if not found then
+    raise exception 'This fleet invitation is invalid, expired, already used, or belongs to another email address.' using errcode = '22023';
+  end if;
+
+  update public.fleet_driver_roster
+  set invited_user_id = v_uid,
+      invite_email = coalesce(invite_email, v_email),
+      invite_accepted_at = now(),
+      invite_token_hash = null,
+      invite_expires_at = null,
+      updated_at = now()
+  where id = v_roster.id;
+
+  insert into public.notifications(user_id, type, title, message, link)
+  values (v_uid, 'fleet_driver_invitation_accepted', 'Fleet invitation received',
+    'Your registration is pending MoveZW driver verification. The fleet will be linked after approval.', '/driver/onboarding');
+
+  return jsonb_build_object('ok', true, 'status', 'awaiting_admin_approval');
+end;
+$function$;
+
+revoke all on function public.accept_fleet_driver_invitation(text) from public, anon;
+grant execute on function public.accept_fleet_driver_invitation(text) to authenticated;
+
+-- Only an admin-approved driver profile can activate the roster membership.
+create or replace function public.activate_approved_fleet_driver()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  if new.verification_status = 'approved'
+     and (tg_op = 'INSERT' or old.verification_status is distinct from new.verification_status)
+     and nullif(trim(new.national_id_url), '') is not null
+     and nullif(trim(new.driver_licence_url), '') is not null
+     and nullif(trim(new.profile_picture_url), '') is not null then
+
+    update public.fleet_driver_roster r
+       set linked_user_id = new.user_id,
+           full_name = coalesce(nullif(trim(new.full_name), ''), r.full_name),
+           phone = coalesce(nullif(trim(new.phone), ''), r.phone),
+           status = 'active',
+           updated_at = now()
+     where r.invited_user_id = new.user_id
+       and r.linked_user_id is null
+       and r.status = 'invited';
+  end if;
+  return new;
+end;
+$function$;
+
+revoke all on function public.activate_approved_fleet_driver() from public, anon, authenticated;
+drop trigger if exists activate_approved_fleet_driver on public.driver_profiles;
+create trigger activate_approved_fleet_driver
+  after insert or update of verification_status, national_id_url, driver_licence_url, profile_picture_url
+  on public.driver_profiles
+  for each row execute function public.activate_approved_fleet_driver();
+
+commit;
