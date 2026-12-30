@@ -9,9 +9,13 @@ import { toast } from "@/components/ui/use-toast";
 import { cn } from "@/lib/utils";
 import { uploadVerificationDocument } from "@/lib/documents";
 
-async function uploadDocument(file) {
-  const fileName = `${Date.now()}-${Math.random().toString(36).slice(2)}-${file.name}`;
-  const { error } = await supabase.storage.from("documents").upload(fileName, file);
+async function uploadDocument(file, userId) {
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+    throw new Error("Choose a JPG, PNG or WebP profile photo under 5 MB.");
+  }
+  const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+  const fileName = `${userId}/driver-profiles/${crypto.randomUUID()}.${ext}`;
+  const { error } = await supabase.storage.from("documents").upload(fileName, file, { contentType: file.type, upsert: false });
   if (error) throw error;
   const { data } = supabase.storage.from("documents").getPublicUrl(fileName);
   return data.publicUrl;
@@ -110,7 +114,7 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
       toast({ title: "Vehicle make/model and licence plate are required", variant: "destructive" });
       return;
     }
-    if (!docsOptional && (!form.national_id_url || !form.driver_licence_url || !form.vehicle_registration_url)) {
+    if (!docsOptional && (!form.national_id_url || !form.driver_licence_url || !form.vehicle_registration_url || !form.profile_picture_url)) {
       toast({ title: "All three documents are required", variant: "destructive" });
       return;
     }
@@ -174,6 +178,7 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
     <form onSubmit={submit} className="space-y-5">
       <div className="bg-card rounded-2xl border border-border p-4 space-y-4">
         <h2 className="text-sm font-semibold">Profile</h2>
+        <p className="text-xs text-muted-foreground text-center">A clear profile picture is required for driver verification.</p>
         <div className="flex justify-center">
           <label className="relative cursor-pointer">
             <div className="w-24 h-24 rounded-full bg-muted flex items-center justify-center overflow-hidden">
@@ -183,10 +188,16 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
                 <Upload className="w-7 h-7 text-muted-foreground" />
               )}
             </div>
-            <input type="file" accept="image/*" className="hidden" onChange={async (e) => {
+            <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={async (e) => {
               const f = e.target.files?.[0]; if (!f) return;
-              const url = await uploadDocument(f);
-              set("profile_picture_url", url);
+              try {
+                const url = await uploadDocument(f, userId);
+                set("profile_picture_url", url);
+              } catch (err) {
+                toast({ title: "Profile photo upload failed", description: err.message, variant: "destructive" });
+              } finally {
+                e.target.value = "";
+              }
             }} />
           </label>
         </div>
@@ -243,7 +254,7 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
         <h2 className="text-sm font-semibold flex items-center gap-2"><FileCheck2 className="w-4 h-4 text-primary" /> Documents</h2>
         {docsOptional && (
           <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-            Optional for now — testing phase. Add them later once available.
+            Admin-assisted onboarding may record a pending application, but identity documents are still required before verification.
           </p>
         )}
         <DocField label="National ID" value={form.national_id_url} onChange={(v) => set("national_id_url", v)} required={!docsOptional} />
