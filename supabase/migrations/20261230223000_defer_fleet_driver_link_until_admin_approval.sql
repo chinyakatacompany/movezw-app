@@ -135,6 +135,34 @@ $function$;
 revoke all on function public.accept_fleet_driver_invitation(text) from public, anon;
 grant execute on function public.accept_fleet_driver_invitation(text) to authenticated;
 
+-- Driver accounts may edit their own documents, but never their own
+-- verification decision. Service-role admin workflows have auth.uid() IS NULL;
+-- signed-in admin actions are separately permitted by is_admin().
+create or replace function public.guard_driver_verification_status()
+returns trigger
+language plpgsql
+set search_path = ''
+as $function$
+begin
+  if auth.uid() is not null and not public.is_admin() then
+    if tg_op = 'INSERT' and new.verification_status is distinct from 'pending' then
+      raise exception 'Driver verification status is assigned only by MoveZW Admin.'
+        using errcode = '42501';
+    elsif tg_op = 'UPDATE' and new.verification_status is distinct from old.verification_status then
+      raise exception 'Driver verification status is assigned only by MoveZW Admin.'
+        using errcode = '42501';
+    end if;
+  end if;
+  return new;
+end;
+$function$;
+
+drop trigger if exists guard_driver_verification_status on public.driver_profiles;
+create trigger guard_driver_verification_status
+  before insert or update of verification_status
+  on public.driver_profiles
+  for each row execute function public.guard_driver_verification_status();
+
 -- Only an admin-approved driver profile can activate the roster membership.
 create or replace function public.activate_approved_fleet_driver()
 returns trigger
@@ -143,7 +171,8 @@ security definer
 set search_path = ''
 as $function$
 begin
-  if new.verification_status = 'approved'
+  if (auth.uid() is null or public.is_admin())
+     and new.verification_status = 'approved'
      and (tg_op = 'INSERT' or old.verification_status is distinct from new.verification_status)
      and nullif(trim(new.national_id_url), '') is not null
      and nullif(trim(new.driver_licence_url), '') is not null
