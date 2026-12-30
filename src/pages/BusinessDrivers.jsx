@@ -72,10 +72,10 @@ export default function BusinessDrivers() {
   const resendInvitation = async (driver) => {
     try {
       const { data, error: inviteError } = await supabase.functions.invoke("fleet-driver-invite", {
-        body: { business_id: business.id, roster_id: driver.roster_id },
+        body: { business_id: business.id, roster_id: driver.roster_id, channel: "email", email: driver.invite_email },
       });
       if (inviteError || data?.error) throw new Error(inviteError?.message || data.error);
-      toast({ title: data?.email_sent ? "Invitation email sent" : "Driver already linked", description: data?.message || "The driver invitation has been processed." });
+      toast({ title: "Invitation email sent", description: data?.message || "The driver can complete registration and submit documents." });
       await load();
     } catch (inviteError) {
       toast({ title: "Invitation email was not sent", description: inviteError.message, variant: "destructive" });
