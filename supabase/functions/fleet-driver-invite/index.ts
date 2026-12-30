@@ -94,6 +94,35 @@ Deno.serve(async (req) => {
     const existing = users.users.find((item) => item.email?.toLowerCase() === email);
     if (!existing) return json({ error: "A MoveZW account with this email already exists. Ask the driver to sign in using this address." }, 409);
 
+    const { data: driverMembership, error: membershipError } = await admin.from("account_memberships")
+      .select("role").eq("user_id", existing.id).eq("role", "driver").maybeSingle();
+    if (membershipError) throw membershipError;
+    if (driverMembership && existing.email_confirmed_at) {
+      const { data: linkedRow, error: directLinkError } = await admin.from("fleet_driver_roster")
+        .update({
+          linked_user_id: existing.id,
+          status: "active",
+          invite_accepted_at: new Date().toISOString(),
+          invite_token_hash: null,
+          invite_expires_at: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", roster.id).eq("business_id", businessId)
+        .eq("invite_email", email).eq("status", "invited")
+        .is("linked_user_id", null).select("id").maybeSingle();
+      if (directLinkError) throw directLinkError;
+      if (!linkedRow) return json({ error: "This invitation has already been accepted or the roster record changed. Refresh the fleet driver list." }, 409);
+      const { error: notificationError } = await admin.from("notifications").insert({
+        user_id: existing.id,
+        type: "fleet_driver_invitation",
+        title: "Fleet invitation received",
+        message: "A fleet manager has added your confirmed Driver account to their fleet roster.",
+        link: "/driver",
+      });
+      if (notificationError) throw notificationError;
+      return json({ ok: true, email_sent: false, linked: true, message: "This confirmed Driver account has been securely linked to the invited fleet and notified in MoveZW." });
+    }
+
     const resendKey = Deno.env.get("RESEND_API_KEY");
     if (!resendKey) {
       return json({ error: "This email already has a MoveZW account. The invitation email provider is not configured, so no link was sent. Please contact MoveZW support." }, 503);
