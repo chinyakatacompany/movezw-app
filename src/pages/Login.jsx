@@ -60,7 +60,23 @@ export default function Login() {
       setLoading(false);
     } else {
       const { data: authData } = await supabase.auth.getUser();
-      const addingRoleAfterEmailVerification = searchParams.get("add") === "1"
+      // Admins use the same visible Driver login button, but their portal
+      // access is determined exclusively by the existing admin profile role.
+      // Never try to add a driver/fleet membership to an administrator.
+      const { data: signedInProfile, error: signedInProfileError } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", authData.user.id)
+        .maybeSingle();
+      if (signedInProfileError || !signedInProfile) {
+        await supabase.auth.signOut();
+        setError("We could not verify your account role. Please try again or contact MoveZW support.");
+        setLoading(false);
+        return;
+      }
+      const isAdministrator = signedInProfile.role === "admin";
+      const addingRoleAfterEmailVerification = !isAdministrator
+        && searchParams.get("add") === "1"
         && ["driver", "fleet_owner"].includes(accountType);
 
       if (addingRoleAfterEmailVerification) {
@@ -88,7 +104,7 @@ export default function Login() {
           return;
         }
         localStorage.setItem(LOGIN_ROLE_STORAGE_KEY, accountType);
-      } else {
+      } else if (!isAdministrator) {
         const { data: memberships, error: membershipError } = await supabase
           .from("account_memberships")
           .select("role")
