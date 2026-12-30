@@ -203,7 +203,7 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
-            <Label htmlFor="name">Full name *</Label>
+            <Label htmlFor="name">Full name (first and surname) *</Label>
             <Input id="name" value={form.full_name} onChange={(e) => set("full_name", e.target.value)} required />
           </div>
           <div className="space-y-2">
