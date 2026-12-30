@@ -22,7 +22,17 @@ export default function Register() {
   // "Become a Driver" / "Book Transport" land pre-selected instead of
   // requiring a second click.
   const roleParam = searchParams.get("role");
-  const fleetInviteToken = searchParams.get("fleet_invite")?.trim() || "";
+  const [fleetInviteToken] = useState(() => searchParams.get("fleet_invite")?.trim() || "");
+
+  useEffect(() => {
+    if (!searchParams.has("fleet_invite")) return;
+    const cleanParams = new URLSearchParams(searchParams);
+    cleanParams.delete("fleet_invite");
+    navigate({
+      pathname: location.pathname,
+      search: cleanParams.toString() ? `?${cleanParams.toString()}` : "",
+    }, { replace: true });
+  }, [location.pathname, navigate, searchParams]);
   const [accountType, setAccountType] = useState(
     roleParam === "driver" || roleParam === "fleet_owner" ? roleParam : "customer"
   );
