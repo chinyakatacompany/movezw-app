@@ -69,7 +69,7 @@ function DocField({ label, value, onChange, required }) {
 // `userId` is whoever the resulting driver_profiles row belongs to — the
 // logged-in driver in the self-service case, or the selected driver in the
 // admin case — never assumed to be the current session's own id.
-export default function DriverProfileForm({ userId, prefill, existing, autoApprove, docsOptional, submitLabel, onSaved }) {
+export default function DriverProfileForm({ userId, prefill, existing, autoApprove, docsOptional, fleetInviteMode = false, email, submitLabel, onSaved }) {
   const [form, setForm] = useState({
     full_name: prefill?.full_name || "",
     phone: prefill?.phone || "",
@@ -82,6 +82,8 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
     driver_licence_url: "",
     vehicle_registration_url: "",
     profile_picture_url: "",
+    license_class: "",
+    defensive_driving_licence_url: "",
   });
   const [loading, setLoading] = useState(!!existing === false && !prefill);
   const [saving, setSaving] = useState(false);
@@ -100,6 +102,8 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
         driver_licence_url: existing.driver_licence_url || "",
         vehicle_registration_url: existing.vehicle_registration_url || "",
         profile_picture_url: existing.profile_picture_url || "",
+        license_class: existing.license_class || "",
+        defensive_driving_licence_url: existing.defensive_driving_licence_url || "",
       });
     }
     setLoading(false);
@@ -110,11 +114,11 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!form.vehicle_name || !form.license_plate) {
+    if (!fleetInviteMode && (!form.vehicle_name || !form.license_plate)) {
       toast({ title: "Vehicle make/model and licence plate are required", variant: "destructive" });
       return;
     }
-    if (!docsOptional && (!form.national_id_url || !form.driver_licence_url || !form.vehicle_registration_url || !form.profile_picture_url)) {
+    if (!docsOptional && (!form.national_id_url || !form.driver_licence_url || (!fleetInviteMode && (!form.vehicle_registration_url || !form.profile_picture_url)))) {
       toast({ title: "All three documents are required", variant: "destructive" });
       return;
     }
@@ -128,14 +132,16 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
         full_name: form.full_name,
         phone: form.phone,
         location_area: form.location_area,
-        vehicle_type: form.vehicle_type,
-        vehicle_name: form.vehicle_name,
+        vehicle_type: fleetInviteMode ? null : form.vehicle_type,
+        vehicle_name: fleetInviteMode ? null : form.vehicle_name,
         capacity_tonnes: form.capacity_tonnes ? Number(form.capacity_tonnes) : Number(String(form.vehicle_type).match(/([0-9.]+)\s*ton/i)?.[1]) || null,
-        license_plate: form.license_plate,
+        license_plate: fleetInviteMode ? null : form.license_plate,
         national_id_url: form.national_id_url,
         driver_licence_url: form.driver_licence_url,
+        license_class: form.license_class || null,
+        defensive_driving_licence_url: form.defensive_driving_licence_url || null,
         vehicle_registration_url: form.vehicle_registration_url,
-        profile_picture_url: form.profile_picture_url,
+        profile_picture_url: fleetInviteMode ? null : form.profile_picture_url,
         verification_status: status,
         // Flags this driver as approved without the normal document check
         // so it's visible later in AdminVerification's list (shown for any
@@ -178,8 +184,8 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
     <form onSubmit={submit} className="space-y-5">
       <div className="bg-card rounded-2xl border border-border p-4 space-y-4">
         <h2 className="text-sm font-semibold">Profile</h2>
-        <p className="text-xs text-muted-foreground text-center">A clear profile picture is required for driver verification.</p>
-        <div className="flex justify-center">
+        {!fleetInviteMode && <p className="text-xs text-muted-foreground text-center">A clear profile picture is required for driver verification.</p> }
+        {!fleetInviteMode && <div className="flex justify-center">
           <label className="relative cursor-pointer">
             <div className="w-24 h-24 rounded-full bg-muted flex items-center justify-center overflow-hidden">
               {form.profile_picture_url ? (
@@ -200,7 +206,7 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
               }
             }} />
           </label>
-        </div>
+        </div>}
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
             <Label htmlFor="name">Full name (first and surname) *</Label>
@@ -211,13 +217,15 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
             <Input id="phone" type="tel" value={form.phone} onChange={(e) => set("phone", e.target.value)} required />
           </div>
         </div>
-        <div className="space-y-2">
+        {fleetInviteMode && <div className="space-y-2"><Label htmlFor="driver-email">Email address *</Label><Input id="driver-email" type="email" value={email || ""} readOnly required /></div>}
+        {fleetInviteMode && <div className="space-y-2"><Label htmlFor="license-class">Licence class *</Label><Input id="license-class" value={form.license_class} onChange={(e) => set("license_class", e.target.value)} placeholder="e.g. Class 2" required /></div>}
+        {!fleetInviteMode && <div className="space-y-2">
           <Label htmlFor="area">Operating area</Label>
           <Input id="area" placeholder="e.g. Harare CBD" value={form.location_area} onChange={(e) => set("location_area", e.target.value)} />
-        </div>
+        </div>}
       </div>
 
-      <div className="bg-card rounded-2xl border border-border p-4 space-y-4">
+      {!fleetInviteMode && <div className="bg-card rounded-2xl border border-border p-4 space-y-4">
         <h2 className="text-sm font-semibold flex items-center gap-2"><Car className="w-4 h-4 text-primary" /> Vehicle</h2>
         <div className="grid grid-cols-2 gap-2">
           {VEHICLE_TYPES.map((v) => (
@@ -248,7 +256,7 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
             <Input id="plate" placeholder="e.g. ADZ 1234" value={form.license_plate} onChange={(e) => set("license_plate", e.target.value.toUpperCase())} required />
           </div>
         </div>
-      </div>
+      </div>}
 
       <div className="bg-card rounded-2xl border border-border p-4 space-y-4">
         <h2 className="text-sm font-semibold flex items-center gap-2"><FileCheck2 className="w-4 h-4 text-primary" /> Documents</h2>
@@ -259,7 +267,8 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
         )}
         <DocField label="National ID" value={form.national_id_url} onChange={(v) => set("national_id_url", v)} required={!docsOptional} />
         <DocField label="Driver's Licence" value={form.driver_licence_url} onChange={(v) => set("driver_licence_url", v)} required={!docsOptional} />
-        <DocField label="Vehicle Registration" value={form.vehicle_registration_url} onChange={(v) => set("vehicle_registration_url", v)} required={!docsOptional} />
+        {!fleetInviteMode && <DocField label="Vehicle Registration" value={form.vehicle_registration_url} onChange={(v) => set("vehicle_registration_url", v)} required={!docsOptional} />}
+        {fleetInviteMode && <DocField label="Defensive Driving Certificate (optional)" value={form.defensive_driving_licence_url} onChange={(v) => set("defensive_driving_licence_url", v)} required={false} />}
       </div>
 
       <Button type="submit" className="w-full h-12 text-base font-semibold" disabled={saving}>
