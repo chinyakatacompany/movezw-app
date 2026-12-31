@@ -119,7 +119,7 @@ export default function BusinessDrivers() {
           const international = digits.startsWith("0") ? `263${digits.slice(1)}` : digits;
           if (!/^\d{8,15}$/.test(international)) throw new Error("Enter a valid WhatsApp number with country code, for example 263771234567.");
           const message = `You are invited to register as a MoveZW driver for ${business.company_name || "our fleet"}. Open this secure link: ${url}. Complete your profile and documents, confirm your email, and wait for MoveZW Admin approval before fleet assignment.`;
-          window.open(`https://wa.me/${international}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
+          window.location.assign(`https://wa.me/${international}?text=${encodeURIComponent(message)}`);
         } else {
           await navigator.clipboard.writeText(url);
           toast({ title: "Fleet invitation link copied", description: "Share this link with the driver. It is unique to this fleet and expires in seven days." });
