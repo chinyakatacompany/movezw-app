@@ -696,6 +696,7 @@ export default function DriverJobDetail() {
               </div>
               <div className="bg-card rounded-2xl border border-border p-4 grid grid-cols-2 gap-4">
                 <div><p className="text-xs text-muted-foreground">Cargo</p><p className="font-semibold">{request.cargo_type}</p></div>
+                <div><p className="text-xs text-muted-foreground">Required truck</p><p className="font-semibold">{request.vehicle_category || "Not specified"}</p></div>
                 <div><p className="text-xs text-muted-foreground">Weight</p><p className="font-semibold">{request.cargo_weight || "—"}</p></div>
                 {request.cargo_description && <p className="col-span-2 text-sm text-muted-foreground pt-3 border-t border-border">{request.cargo_description}</p>}
               </div>
