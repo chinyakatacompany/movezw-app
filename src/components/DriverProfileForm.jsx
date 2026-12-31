@@ -119,7 +119,7 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
       return;
     }
     if (!docsOptional && (!form.national_id_url || !form.driver_licence_url || (!fleetInviteMode && (!form.vehicle_registration_url || !form.profile_picture_url)))) {
-      toast({ title: "All three documents are required", variant: "destructive" });
+      toast({ title: "National ID and driver’s licence are required", variant: "destructive" });
       return;
     }
     setSaving(true);
@@ -140,7 +140,7 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
         driver_licence_url: form.driver_licence_url,
         license_class: form.license_class || null,
         defensive_driving_licence_url: form.defensive_driving_licence_url || null,
-        vehicle_registration_url: form.vehicle_registration_url,
+        vehicle_registration_url: fleetInviteMode ? null : form.vehicle_registration_url,
         profile_picture_url: fleetInviteMode ? null : form.profile_picture_url,
         verification_status: status,
         // Flags this driver as approved without the normal document check
