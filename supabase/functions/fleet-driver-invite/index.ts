@@ -43,9 +43,13 @@ Deno.serve(async (req) => {
     const rosterId = typeof body.roster_id === "string" ? body.roster_id : "";
     const channel = body.channel === "email" ? "email" : "link";
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const phone = typeof body.phone === "string" ? body.phone.trim() : "";
     if (!businessId) return json({ error: "A fleet account is required." }, 400);
     if (channel === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return json({ error: "Enter the driver's email address to send an invitation." }, 400);
+    }
+    if (body.channel !== "email" && phone && !/^\+?[0-9\s()-]{8,20}$/.test(phone)) {
+      return json({ error: "Enter a valid WhatsApp phone number, including country code." }, 400);
     }
 
     const { data: canManage, error: accessError } = await callerClient.rpc("fleet_business_access", {
@@ -74,6 +78,7 @@ Deno.serve(async (req) => {
       if (email && existingRoster.invite_email && existingRoster.invite_email.toLowerCase() !== email) return json({ error: "The resend email must match the email on the original invitation." }, 409);
       const { error: updateError } = await admin.from("fleet_driver_roster").update({
         invite_email: email || existingRoster.invite_email,
+        phone: phone || existingRoster.phone,
         invite_token_hash: tokenHash,
         invite_expires_at: expiresAt,
         invite_sent_at: new Date().toISOString(),
@@ -85,7 +90,7 @@ Deno.serve(async (req) => {
         business_id: businessId,
         owner_id: caller.id,
         full_name: "Pending driver registration",
-        phone: null,
+        phone: phone || null,
         invite_email: email || null,
         vehicle_type: "Pickup",
         status: "invited",
