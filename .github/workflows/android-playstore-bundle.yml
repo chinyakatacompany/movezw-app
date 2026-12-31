@@ -1,0 +1,109 @@
+name: Android Play Store bundle
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-playstore-bundle
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build signed Android App Bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Validate required GitHub Actions secrets
+        env:
+          MOVEZW_KEYSTORE_BASE64: ${{ secrets.MOVEZW_KEYSTORE_BASE64 }}
+          MOVEZW_STORE_PASSWORD: ${{ secrets.MOVEZW_STORE_PASSWORD }}
+          MOVEZW_KEY_ALIAS: ${{ secrets.MOVEZW_KEY_ALIAS }}
+          MOVEZW_KEY_PASSWORD: ${{ secrets.MOVEZW_KEY_PASSWORD }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          for name in MOVEZW_KEYSTORE_BASE64 MOVEZW_STORE_PASSWORD MOVEZW_KEY_ALIAS MOVEZW_KEY_PASSWORD VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing required repository secret: ${name}"
+              exit 1
+            fi
+          done
+          case "$VITE_SUPABASE_URL" in
+            https://*) ;;
+            *) echo "::error::VITE_SUPABASE_URL must use HTTPS"; exit 1 ;;
+          esac
+
+      - name: Restore private upload keystore
+        env:
+          MOVEZW_KEYSTORE_BASE64: ${{ secrets.MOVEZW_KEYSTORE_BASE64 }}
+          MOVEZW_STORE_PASSWORD: ${{ secrets.MOVEZW_STORE_PASSWORD }}
+          MOVEZW_KEY_ALIAS: ${{ secrets.MOVEZW_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$MOVEZW_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/movezw-upload-key.jks"
+          test -s "$RUNNER_TEMP/movezw-upload-key.jks"
+          keytool -list -keystore "$RUNNER_TEMP/movezw-upload-key.jks" -storepass "$MOVEZW_STORE_PASSWORD" -alias "$MOVEZW_KEY_ALIAS" >/dev/null 2>&1
+
+      - name: Install JavaScript dependencies
+        run: npm ci
+
+      - name: Build web assets and sync Capacitor Android project
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: npm run android:prepare
+
+      - name: Build signed Play Store AAB
+        env:
+          ORG_GRADLE_PROJECT_MOVEZW_STORE_FILE: ${{ runner.temp }}/movezw-upload-key.jks
+          ORG_GRADLE_PROJECT_MOVEZW_STORE_PASSWORD: ${{ secrets.MOVEZW_STORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_MOVEZW_KEY_ALIAS: ${{ secrets.MOVEZW_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_MOVEZW_KEY_PASSWORD: ${{ secrets.MOVEZW_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          cd android
+          chmod +x ./gradlew
+          ./gradlew :app:bundleRelease --no-daemon
+
+      - name: Verify AAB signature and print certificate fingerprint
+        run: |
+          set -euo pipefail
+          AAB="android/app/build/outputs/bundle/release/app-release.aab"
+          test -s "$AAB"
+          jarsigner -verify -strict "$AAB" >/dev/null
+          keytool -printcert -jarfile "$AAB"
+
+      - name: Upload Play Store bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: movezw-playstore-aab-v32
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Remove temporary signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/movezw-upload-key.jks"
