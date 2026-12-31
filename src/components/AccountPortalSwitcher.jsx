@@ -24,7 +24,7 @@ export default function AccountPortalSwitcher() {
       }
       return;
     }
-    setFleetRole(user?.role === "fleet_owner" ? "manager" : "driver");
+    setFleetRole(user?.role === "fleet_owner" || !hasDriver ? "manager" : "driver");
   };
 
   const handleFleetRole = (event) => {
