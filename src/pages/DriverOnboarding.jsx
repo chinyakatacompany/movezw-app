@@ -19,22 +19,18 @@ export default function DriverOnboarding() {
   useEffect(() => {
     if (!user?.id) return;
     let active = true;
-    supabase.auth.getUser().then(({ data }) => { if (active) setEmail(data?.user?.email || ""); });
-    supabase.rpc("is_my_fleet_driver_invitation").then(({ data, error }) => {
-      if (error) console.error("Could not check fleet invitation:", error);
-      if (active) setFleetInviteMode(Boolean(data));
-    });
-    supabase
-      .from("driver_profiles")
-      .select("*")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .then(({ data, error }) => {
-        if (error) console.error("Failed to load driver profile:", error);
-        setExisting(data?.[0] || null);
-      })
-      .finally(() => { if (active) setLoading(false); });
+    Promise.all([
+      supabase.auth.getUser(),
+      supabase.rpc("is_my_fleet_driver_invitation"),
+      supabase.from("driver_profiles").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(1),
+    ]).then(([authResult, inviteResult, profileResult]) => {
+      if (!active) return;
+      setEmail(authResult.data?.user?.email || "");
+      if (inviteResult.error) console.error("Could not check fleet invitation:", inviteResult.error);
+      setFleetInviteMode(Boolean(inviteResult.data));
+      if (profileResult.error) console.error("Failed to load driver profile:", profileResult.error);
+      setExisting(profileResult.data?.[0] || null);
+    }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [user?.id]);
 
