@@ -134,7 +134,7 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
         location_area: form.location_area,
         vehicle_type: fleetInviteMode ? null : form.vehicle_type,
         vehicle_name: fleetInviteMode ? null : form.vehicle_name,
-        capacity_tonnes: fleetInviteMode ? null : (form.capacity_tonnes ? Number(form.capacity_tonnes) : Number(String(form.vehicle_type).match(/([0-9.]+)\\s*ton/i)?.[1]) || null),
+        capacity_tonnes: fleetInviteMode ? null : (form.capacity_tonnes ? Number(form.capacity_tonnes) : Number(String(form.vehicle_type).match(/([0-9.]+)\s*ton/i)?.[1]) || null),
         license_plate: fleetInviteMode ? null : form.license_plate,
         national_id_url: form.national_id_url,
         driver_licence_url: form.driver_licence_url,
