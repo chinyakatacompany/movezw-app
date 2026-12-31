@@ -83,6 +83,7 @@ import CustomerOfferInbox from '@/components/CustomerOfferInbox';
 import NativeAppBridge from '@/components/NativeAppBridge';
 import ThemeLoader from '@/components/ThemeLoader';
 import LoadingScreen from '@/components/LoadingScreen';
+import PWAInstallPrompt from '@/components/PWAInstallPrompt';
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, checkUserAuth, navigateToLogin, autoNavigateLink, clearAutoNavigate } = useAuth();
@@ -311,6 +312,7 @@ function App() {
         <Router>
           <ScrollToTop />
           <NativeAppBridge />
+          <PWAInstallPrompt />
           <LocationOnOpen />
           {import.meta.env.DEV ? (
             <Routes>
