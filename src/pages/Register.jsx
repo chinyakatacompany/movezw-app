@@ -34,7 +34,7 @@ export default function Register() {
     }, { replace: true });
   }, [location.pathname, navigate, searchParams]);
   const [accountType, setAccountType] = useState(
-    roleParam === "driver" || roleParam === "fleet_owner" ? roleParam : "customer"
+    fleetInviteToken || roleParam === "driver" ? "driver" : roleParam === "fleet_owner" ? "fleet_owner" : "customer"
   );
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
