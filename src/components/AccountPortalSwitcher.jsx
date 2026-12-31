@@ -24,7 +24,13 @@ export default function AccountPortalSwitcher() {
       }
       return;
     }
-    setFleetRole(user?.role === "fleet_owner" || !hasDriver ? "manager" : "driver");
+    const nextFleetRole = user?.role === "fleet_owner" || !hasDriver ? "manager" : "driver";
+    setFleetRole(nextFleetRole);
+    const role = nextFleetRole === "manager" ? "fleet_owner" : "driver";
+    if (roles.includes(role)) {
+      setActiveRole(role);
+      navigate(nextFleetRole === "manager" ? "/business" : "/driver", { replace: true });
+    }
   };
 
   const handleFleetRole = (event) => {
