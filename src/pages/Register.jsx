@@ -34,7 +34,7 @@ export default function Register() {
     }, { replace: true });
   }, [location.pathname, navigate, searchParams]);
   const [accountType, setAccountType] = useState(
-    roleParam === "driver" || roleParam === "fleet_owner" ? roleParam : "customer"
+    fleetInviteToken || roleParam === "driver" ? "driver" : roleParam === "fleet_owner" ? "fleet_owner" : "customer"
   );
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
@@ -260,7 +260,7 @@ export default function Register() {
     // straight-up wrong, not just premature.
     if (data.session) {
       toast({ title: `Welcome, ${fullName.split(" ")[0]}!`, description: "Your account is ready." });
-      navigate("/");
+      navigate(fleetInviteToken && accountType === "driver" ? "/driver/onboarding" : "/");
       return;
     }
     // Swaps this history entry for /login, then lands back on /register
@@ -326,7 +326,7 @@ export default function Register() {
         </div>
       )}
 
-      <div className="mb-5">
+      {!fleetInviteToken && roleParam !== "driver" && <div className="mb-5">
         <Label className="mb-2 block">I want to</Label>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <button type="button" onClick={() => setAccountType("customer")}
@@ -345,7 +345,7 @@ export default function Register() {
             <p className="text-[11px] text-muted-foreground">I offer transport</p>
             {accountType === "driver" && <Check className="w-4 h-4 text-primary absolute top-2 right-2" />}
           </button>
-          <button type="button" onClick={() => setAccountType("fleet_owner")}
+          {!fleetInviteToken && roleParam !== "driver" && <button type="button" onClick={() => setAccountType("fleet_owner")}
             aria-pressed={accountType === "fleet_owner"}
             className={cn("relative rounded-xl border-2 p-3 text-left transition-all",
               accountType === "fleet_owner" ? "border-primary bg-primary/5 ring-2 ring-primary/20" : "border-border hover:border-primary/40")}>
@@ -353,9 +353,9 @@ export default function Register() {
             <p className="text-sm font-semibold">Fleet Management</p>
             <p className="text-[11px] text-muted-foreground">Manage my fleet</p>
             {accountType === "fleet_owner" && <Check className="w-4 h-4 text-primary absolute top-2 right-2" />}
-          </button>
+          </button>}
         </div>
-      </div>
+      </div>}
 
       {error && <div className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">{error}</div>}
       {localPreview && <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Local preview only. Account creation is disabled; no data will be saved.</div>}
