@@ -8,8 +8,17 @@ import { supabase } from "@/api/supabaseClient";
 // path, not a public URL — there isn't one, the bucket is private — and
 // resolves to a short-lived signed URL only when actually viewed.
 export async function uploadVerificationDocument(file) {
-  const path = `${Date.now()}-${Math.random().toString(36).slice(2)}-${file.name}`;
-  const { error } = await supabase.storage.from("verification-docs").upload(path, file);
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+    throw new Error("Choose a JPG, PNG or WebP image under 5 MB.");
+  }
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  if (userError || !user?.id) throw new Error("Sign in before uploading verification documents.");
+  const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+  const path = `${user.id}/verification/${crypto.randomUUID()}.${ext}`;
+  const { error } = await supabase.storage.from("verification-docs").upload(path, file, {
+    contentType: file.type,
+    upsert: false,
+  });
   if (error) throw error;
   return path;
 }

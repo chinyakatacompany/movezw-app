@@ -11,7 +11,6 @@ import { Label } from "@/components/ui/label";
 import { VEHICLE_TYPES } from "@/lib/movezw";
 import { toast } from "@/components/ui/use-toast";
 
-const EMPTY_FORM = { full_name: "", phone: "", invite_email: "", vehicle_type: "Pickup", location_area: "" };
 const FILTERS = [{ id: "all", label: "All drivers" }, { id: "active", label: "Linked" }, { id: "invited", label: "Invited" }, { id: "inactive", label: "Inactive" }];
 const initials = (name = "") => name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "D";
 
@@ -32,7 +31,9 @@ export default function BusinessDrivers() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteChannel, setInviteChannel] = useState("whatsapp");
+  const [inviteUrl, setInviteUrl] = useState("");
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -43,7 +44,7 @@ export default function BusinessDrivers() {
         .order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (businessError) throw businessError;
       if (!row) throw new Error("No active fleet account was found.");
-      const { data, error: directoryError } = await supabase.rpc("fleet_business_driver_directory", { p_business_id: row.id });
+      const { data, error: directoryError } = await supabase.rpc("fleet_business_driver_directory_v2", { p_business_id: row.id });
       if (directoryError) throw directoryError;
       setBusiness(row); setDrivers(data || []);
       setSelectedId((current) => data?.some((d) => d.roster_id === current) ? current : data?.[0]?.roster_id || null);
@@ -68,21 +69,59 @@ export default function BusinessDrivers() {
   }, [drivers, filter, search]);
   const selected = filtered.find((d) => d.roster_id === selectedId) || filtered[0] || null;
 
-  const addDriver = async (event) => {
+  const resendInvitation = async (driver) => {
+    try {
+      const { data, error: inviteError } = await supabase.functions.invoke("fleet-driver-invite", {
+        body: { business_id: business.id, roster_id: driver.roster_id, channel: "email", email: driver.invite_email },
+      });
+      if (inviteError || data?.error) throw new Error(inviteError?.message || data.error);
+      toast({ title: "Invitation email sent", description: data?.message || "The driver can complete registration and submit documents." });
+      await load();
+    } catch (inviteError) {
+      toast({ title: "Invitation email was not sent", description: inviteError.message, variant: "destructive" });
+    }
+  };
+
+  const createInvitation = async (event) => {
     event.preventDefault();
-    if (!business || !form.full_name.trim() || !form.invite_email.trim()) return;
+    if (!business) return;
+    if (inviteChannel === "email" && !inviteEmail.trim()) {
+      toast({ title: "Enter the driver's email address", variant: "destructive" });
+      return;
+    }
     setSaving(true);
     try {
-      const { error: insertError } = await supabase.from("fleet_driver_roster").insert({
-        business_id: business.id, owner_id: user.id, full_name: form.full_name.trim(),
-        phone: form.phone.trim() || null, invite_email: form.invite_email.trim().toLowerCase(),
-        vehicle_type: form.vehicle_type, location_area: form.location_area.trim() || null, status: "invited",
+      const { data, error: inviteError } = await supabase.functions.invoke("fleet-driver-invite", {
+        body: {
+          business_id: business.id,
+          channel: inviteChannel === "email" ? "email" : "link",
+          email: inviteChannel === "email" ? inviteEmail.trim().toLowerCase() : undefined,
+        },
       });
-      if (insertError) throw insertError;
-      setForm(EMPTY_FORM); setShowAdd(false); await load();
-      toast({ title: "Driver invitation recorded", description: "The driver can link their account by signing up with this email." });
-    } catch (saveError) { toast({ title: "Could not add driver", description: saveError.message, variant: "destructive" }); }
-    finally { setSaving(false); }
+      if (inviteError || data?.error) throw new Error(inviteError?.message || data.error);
+      if (inviteChannel === "email") {
+        toast({ title: "Driver invitation email sent", description: data?.message || "The driver can now register and submit documents." });
+        setShowAdd(false);
+        setInviteEmail("");
+        await load();
+      } else {
+        const url = data?.invite_url;
+        if (!url) throw new Error("The invitation service did not return a registration link.");
+        setInviteUrl(url);
+        if (inviteChannel === "whatsapp") {
+          const message = `You are invited to register as a MoveZW driver for ${business.company_name || "our fleet"}. Open this secure link: ${url}. Complete your profile and documents, confirm your email, and wait for MoveZW Admin approval before fleet assignment.`;
+          window.location.href = `https://wa.me/?text=${encodeURIComponent(message)}`;
+        } else {
+          await navigator.clipboard.writeText(url);
+          toast({ title: "Fleet invitation link copied", description: "Share this link with the driver. It is unique to this fleet and expires in seven days." });
+        }
+        await load();
+      }
+    } catch (inviteError) {
+      toast({ title: "Could not create driver invitation", description: inviteError.message, variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (loading) return <div className="p-5"><LoadingScreen label="Loading fleet drivers…" /></div>;
@@ -115,7 +154,7 @@ export default function BusinessDrivers() {
         <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
           {filtered.length ? filtered.map((d) => <button key={d.roster_id} type="button" onClick={() => setSelectedId(d.roster_id)} aria-pressed={selected?.roster_id === d.roster_id}
             className={`rounded-2xl border bg-white p-4 text-left shadow-sm transition hover:border-[#2363d8] ${selected?.roster_id === d.roster_id ? "border-[#2363d8] ring-1 ring-[#2363d8]/20" : "border-slate-200"}`}>
-            <div className="flex items-center gap-3"><DriverAvatar driver={d} size="h-12 w-12" /><div className="min-w-0"><p className="truncate font-semibold text-[#1e2f5e]">{d.full_name}</p><p className="text-xs text-slate-500">{d.linked_user_id ? "MoveZW account linked" : "Invitation pending"}</p></div></div>
+            <div className="flex items-center gap-3"><DriverAvatar driver={d} size="h-12 w-12" /><div className="min-w-0"><p className="truncate font-semibold text-[#1e2f5e]">{d.full_name}</p><p className="text-xs text-slate-500">{d.application_status === "awaiting_approval" ? "Awaiting MoveZW approval" : d.application_status === "registration_pending" ? "Registration submitted" : d.application_status === "approved" ? "Approved driver" : "Invitation sent"}</p></div></div>
             <div className="mt-3 space-y-2 border-t border-slate-100 pt-3 text-xs text-slate-600">
               <p className="flex gap-2"><Phone className="h-3.5 w-3.5 shrink-0 text-[#2363d8]" />{d.phone || "Phone not provided"}</p>
               <p className="flex gap-2"><Mail className="h-3.5 w-3.5 shrink-0 text-[#2363d8]" /><span className="truncate">{d.invite_email || "Email not provided"}</span></p>
@@ -123,15 +162,15 @@ export default function BusinessDrivers() {
             </div>
             <div className="mt-3 flex flex-wrap gap-1.5">
               <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold capitalize text-slate-600">{d.roster_status}</span>
-              {d.verification_status && <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${d.verification_status === "approved" ? "bg-emerald-50 text-emerald-700" : "bg-orange-50 text-orange-700"}`}>{d.verification_status === "approved" ? "Verified" : d.verification_status}</span>}
+              {d.application_status && <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${d.application_status === "approved" ? "bg-emerald-50 text-emerald-700" : d.application_status === "rejected" ? "bg-red-50 text-red-700" : "bg-orange-50 text-orange-700"}`}>{d.application_status.replaceAll("_", " ")}</span>}
               {d.availability_status && <span className="rounded-full bg-blue-50 px-2 py-1 text-[10px] font-semibold capitalize text-blue-700">{d.availability_status}</span>}
             </div>
-          </button>) : <div className="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center"><Users className="mx-auto h-8 w-8 text-slate-400" /><p className="mt-3 font-semibold text-[#1e2f5e]">{drivers.length ? "No drivers match your search" : "No drivers registered yet"}</p><p className="mt-1 text-sm text-slate-500">Register a driver using their email address. This does not create a separate MoveZW login.</p></div>}
+          </button>) : <div className="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center"><Users className="mx-auto h-8 w-8 text-slate-400" /><p className="mt-3 font-semibold text-[#1e2f5e]">{drivers.length ? "No drivers match your search" : "No drivers registered yet"}</p><p className="mt-1 text-sm text-slate-500">Create a fleet-specific invitation link and share it with the driver.</p></div>}
         </div>
         <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           {selected ? <>
             <div className="flex items-center justify-between"><h2 className="font-semibold text-[#1e2f5e]">Driver Details</h2><span className="rounded-full bg-blue-50 px-2 py-1 text-[10px] font-semibold text-blue-700">{selected.roster_status}</span></div>
-            <div className="mt-5 flex flex-col items-center rounded-xl bg-slate-50 p-5 text-center"><DriverAvatar driver={selected} size="h-20 w-20" /><h3 className="mt-3 text-lg font-bold text-[#1e2f5e]">{selected.full_name}</h3><p className="text-xs text-slate-500">{selected.linked_user_id ? "Linked MoveZW driver" : "Awaiting account signup"}</p></div>
+            <div className="mt-5 flex flex-col items-center rounded-xl bg-slate-50 p-5 text-center"><DriverAvatar driver={selected} size="h-20 w-20" /><h3 className="mt-3 text-lg font-bold text-[#1e2f5e]">{selected.full_name}</h3><p className="text-xs text-slate-500">{selected.application_status === "awaiting_approval" ? "Awaiting MoveZW Admin approval" : selected.application_status === "registration_pending" ? "Registration submitted" : selected.application_status === "approved" ? "Approved MoveZW driver" : selected.application_status === "rejected" ? "Application rejected" : "Invitation sent"}</p></div>
             <div className="mt-4 space-y-3 text-sm text-slate-700">
               <p className="flex gap-3"><Phone className="h-4 w-4 text-[#2363d8]" />{selected.phone || "No phone number"}</p>
               <p className="flex gap-3 break-all"><Mail className="h-4 w-4 shrink-0 text-[#2363d8]" />{selected.invite_email || "No email"}</p>
@@ -142,21 +181,32 @@ export default function BusinessDrivers() {
             </div>
             <Button variant="outline" className="mt-5 w-full border-[#1e2f5e] text-[#1e2f5e] hover:bg-blue-50" disabled={!selected.vehicle_id}
               onClick={() => navigate(`/business/tracking?vehicle=${selected.vehicle_id}`)}>Track assigned vehicle <ArrowRight className="ml-2 h-4 w-4" /></Button>
+            {selected.application_status === "invitation_sent" && selected.invite_email && <Button variant="outline" className="mt-2 w-full border-[#2363d8] text-[#2363d8]" onClick={() => resendInvitation(selected)}>Resend driver invitation email</Button>}
           </> : <div className="py-10 text-center text-sm text-slate-500"><UserRound className="mx-auto mb-2 h-7 w-7" />Select a driver to view their details.</div>}
         </aside>
       </div>
     </section>
-    {showAdd && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowAdd(false); }}>
+    {showAdd && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) { setShowAdd(false); setInviteUrl(""); } }}>
       <section role="dialog" aria-modal="true" aria-labelledby="add-fleet-driver" className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
-        <div className="mb-4 flex items-center justify-between"><h2 id="add-fleet-driver" className="font-semibold text-[#1e2f5e]">Register a Fleet Driver</h2><button type="button" onClick={() => setShowAdd(false)} aria-label="Close" className="rounded-md p-1 hover:bg-slate-100"><X className="h-4 w-4" /></button></div>
-        <form onSubmit={addDriver} className="space-y-3">
-          <div className="space-y-1.5"><Label htmlFor="fleet-driver-name">Full name</Label><Input id="fleet-driver-name" required value={form.full_name} onChange={(e) => setForm((v) => ({ ...v, full_name: e.target.value }))} /></div>
-          <div className="space-y-1.5"><Label htmlFor="fleet-driver-email">Email address</Label><Input id="fleet-driver-email" type="email" required value={form.invite_email} onChange={(e) => setForm((v) => ({ ...v, invite_email: e.target.value }))} /></div>
-          <div className="grid grid-cols-2 gap-3"><div className="space-y-1.5"><Label htmlFor="fleet-driver-phone">Phone</Label><Input id="fleet-driver-phone" value={form.phone} onChange={(e) => setForm((v) => ({ ...v, phone: e.target.value }))} /></div>
-            <div className="space-y-1.5"><Label htmlFor="fleet-driver-type">Vehicle type</Label><select id="fleet-driver-type" value={form.vehicle_type} onChange={(e) => setForm((v) => ({ ...v, vehicle_type: e.target.value }))} className="flex h-9 w-full rounded-md border border-input bg-white px-3 text-sm">{VEHICLE_TYPES.map((t) => <option key={t}>{t}</option>)}</select></div></div>
-          <div className="space-y-1.5"><Label htmlFor="fleet-driver-area">Base area (optional)</Label><Input id="fleet-driver-area" value={form.location_area} onChange={(e) => setForm((v) => ({ ...v, location_area: e.target.value }))} /></div>
-          <p className="text-xs leading-relaxed text-slate-500">The invitation links to the driver's existing MoveZW identity after signup and approval; it does not create a new login.</p>
-          <Button type="submit" disabled={saving} className="w-full bg-[#1e2f5e] hover:bg-[#263e78]">{saving ? "Saving…" : "Register Driver"}</Button>
+        <div className="mb-4 flex items-center justify-between"><h2 id="add-fleet-driver" className="font-semibold text-[#1e2f5e]">Register New Driver</h2><button type="button" onClick={() => { setShowAdd(false); setInviteUrl(""); }} aria-label="Close" className="rounded-md p-1 hover:bg-slate-100"><X className="h-4 w-4" /></button></div>
+        <p className="mb-4 text-sm text-slate-600">Create a secure invitation for this fleet. The driver enters their own name, surname, phone, email and identity documents during registration.</p>
+        <div className="mb-4 grid grid-cols-3 gap-2">
+          {[
+            ["whatsapp", "WhatsApp"],
+            ["email", "Email"],
+            ["copy", "Copy link"],
+          ].map(([value, label]) => <button key={value} type="button" onClick={() => { setInviteChannel(value); setInviteUrl(""); }} aria-pressed={inviteChannel === value}
+            className={`rounded-xl border px-3 py-2 text-xs font-semibold ${inviteChannel === value ? "border-[#2363d8] bg-blue-50 text-[#1e2f5e]" : "border-slate-200 text-slate-600"}`}>{label}</button>)}
+        </div>
+        {inviteChannel === "email" && <div className="mb-4 space-y-1.5"><Label htmlFor="fleet-invite-email">Driver email address</Label><Input id="fleet-invite-email" type="email" required value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="driver@example.com" /></div>}
+        {inviteUrl ? <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+          <p className="text-xs font-semibold text-emerald-800">Fleet-specific invitation link created</p>
+          <p className="mt-1 break-all text-xs text-slate-700">{inviteUrl}</p>
+          <Button type="button" variant="outline" className="mt-3 w-full" onClick={async () => { await navigator.clipboard.writeText(inviteUrl); toast({ title: "Invitation link copied" }); }}>Copy invitation link</Button>
+        </div> : null}
+        <form onSubmit={createInvitation} className="space-y-3">
+          <p className="text-xs leading-relaxed text-slate-500">The driver must register, confirm their email, upload a National ID image, driver's licence and profile picture, then pass MoveZW Admin verification. The fleet link and job eligibility are activated only after approval.</p>
+          <Button type="submit" disabled={saving || (inviteChannel === "email" && !inviteEmail.trim())} className="w-full bg-[#1e2f5e] hover:bg-[#263e78]">{saving ? "Creating invitation…" : inviteChannel === "email" ? "Send invitation email" : inviteChannel === "whatsapp" ? "Create WhatsApp invitation" : "Create and copy link"}</Button>
         </form>
       </section>
     </div>}
