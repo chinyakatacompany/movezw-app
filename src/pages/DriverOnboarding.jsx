@@ -13,9 +13,17 @@ export default function DriverOnboarding() {
   const [existing, setExisting] = useState(null);
   useDriverProfileRefresh(user?.id, setExisting);
   const [loading, setLoading] = useState(true);
+  const [fleetInviteMode, setFleetInviteMode] = useState(false);
+  const [email, setEmail] = useState("");
 
   useEffect(() => {
     if (!user?.id) return;
+    let active = true;
+    supabase.auth.getUser().then(({ data }) => { if (active) setEmail(data?.user?.email || ""); });
+    supabase.rpc("is_my_fleet_driver_invitation").then(({ data, error }) => {
+      if (error) console.error("Could not check fleet invitation:", error);
+      if (active) setFleetInviteMode(Boolean(data));
+    });
     supabase
       .from("driver_profiles")
       .select("*")
@@ -26,7 +34,8 @@ export default function DriverOnboarding() {
         if (error) console.error("Failed to load driver profile:", error);
         setExisting(data?.[0] || null);
       })
-      .finally(() => setLoading(false));
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [user?.id]);
 
   useEffect(() => {
@@ -43,12 +52,14 @@ export default function DriverOnboarding() {
         <ArrowLeft className="w-4 h-4" /> Back
       </button>
       <h1 className="text-2xl font-bold tracking-tight mb-1">{existing ? "Edit driver profile" : "Become a driver"}</h1>
-      <p className="text-sm text-muted-foreground mb-6">Upload your documents to start receiving transport jobs.</p>
+      <p className="text-sm text-muted-foreground mb-6">{fleetInviteMode ? "Complete your personal details and submit your identity documents. Your fleet manager will assign a vehicle after approval." : "Upload your documents to start receiving transport jobs."}</p>
 
       <DriverProfileForm
         userId={user.id}
         prefill={{ full_name: user.full_name, phone: user.phone }}
         existing={existing}
+        fleetInviteMode={fleetInviteMode}
+        email={email}
         onSaved={() => navigate("/driver")}
       />
     </div>
