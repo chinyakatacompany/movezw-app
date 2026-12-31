@@ -36,13 +36,32 @@ returns trigger
 language plpgsql
 set search_path = ''
 as $function$
+declare
+  v_fleet_invited boolean := false;
 begin
-  if auth.uid() is not null and (
-    nullif(trim(new.national_id_url), '') is null
-    or nullif(trim(new.driver_licence_url), '') is null
-  ) then
-    raise exception 'A National ID image and driver''s licence image are required before driver onboarding can be submitted.'
-      using errcode = '22023';
+  if auth.uid() is not null then
+    v_fleet_invited := exists (
+      select 1 from public.fleet_driver_roster r
+      where r.invited_user_id = auth.uid()
+        and r.status = 'invited'
+        and r.linked_user_id is null
+    );
+
+    if nullif(trim(new.national_id_url), '') is null
+       or nullif(trim(new.driver_licence_url), '') is null then
+      raise exception 'A National ID image and driver''s licence image are required before driver onboarding can be submitted.'
+        using errcode = '22023';
+    end if;
+
+    if v_fleet_invited and nullif(trim(new.license_class), '') is null then
+      raise exception 'Enter the licence class shown on your driver''s licence.'
+        using errcode = '22023';
+    end if;
+
+    if not v_fleet_invited and nullif(trim(new.profile_picture_url), '') is null then
+      raise exception 'A profile picture is required before ordinary driver onboarding can be submitted.'
+        using errcode = '22023';
+    end if;
   end if;
   return new;
 end;
@@ -50,7 +69,7 @@ $function$;
 
 drop trigger if exists require_driver_identity_documents on public.driver_profiles;
 create trigger require_driver_identity_documents
-  before insert or update of national_id_url, driver_licence_url
+  before insert or update of national_id_url, driver_licence_url, profile_picture_url, license_class
   on public.driver_profiles
   for each row execute function public.require_driver_identity_documents();
 
@@ -68,7 +87,11 @@ begin
      and new.verification_status = 'approved'
      and (tg_op = 'INSERT' or old.verification_status is distinct from new.verification_status)
      and nullif(trim(new.national_id_url), '') is not null
-     and nullif(trim(new.driver_licence_url), '') is not null then
+     and nullif(trim(new.driver_licence_url), '') is not null
+     and (nullif(trim(new.profile_picture_url), '') is not null or exists (
+       select 1 from public.fleet_driver_roster r
+       where r.invited_user_id = new.user_id and r.status = 'invited' and r.linked_user_id is null
+     )) then
 
     update public.fleet_driver_roster r
        set linked_user_id = new.user_id,
@@ -87,7 +110,7 @@ $function$;
 revoke all on function public.activate_approved_fleet_driver() from public, anon, authenticated;
 drop trigger if exists activate_approved_fleet_driver on public.driver_profiles;
 create trigger activate_approved_fleet_driver
-  after insert or update of verification_status, national_id_url, driver_licence_url
+  after insert or update of verification_status, national_id_url, driver_licence_url, profile_picture_url
   on public.driver_profiles
   for each row execute function public.activate_approved_fleet_driver();
 
