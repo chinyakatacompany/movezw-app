@@ -1,0 +1,57 @@
+begin;
+
+-- Fleet-invited drivers do not need to own or register a truck during onboarding.
+alter table public.driver_profiles
+  alter column vehicle_type drop not null,
+  add column if not exists license_class text,
+  add column if not exists defensive_driving_licence_url text;
+
+-- Identify an invitation using the authenticated identity only. The roster
+-- itself remains private to the owning fleet; applicants cannot read it.
+create or replace function public.is_my_fleet_driver_invitation()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $function$
+  select exists (
+    select 1
+      from public.fleet_driver_roster r
+     where r.invited_user_id = auth.uid()
+       and r.status = 'invited'
+       and r.linked_user_id is null
+  );
+$function$;
+
+revoke all on function public.is_my_fleet_driver_invitation() from public, anon;
+grant execute on function public.is_my_fleet_driver_invitation() to authenticated;
+
+-- National ID and driver's licence are mandatory. Defensive driving
+-- certificate is optional. Profile photo and vehicle registration are not
+-- prerequisites for a fleet-invited applicant; vehicle assignment follows
+-- successful MoveZW verification.
+create or replace function public.require_driver_identity_documents()
+returns trigger
+language plpgsql
+set search_path = ''
+as $function$
+begin
+  if auth.uid() is not null and (
+    nullif(trim(new.national_id_url), '') is null
+    or nullif(trim(new.driver_licence_url), '') is null
+  ) then
+    raise exception 'A National ID image and driver''s licence image are required before driver onboarding can be submitted.'
+      using errcode = '22023';
+  end if;
+  return new;
+end;
+$function$;
+
+drop trigger if exists require_driver_identity_documents on public.driver_profiles;
+create trigger require_driver_identity_documents
+  before insert or update of national_id_url, driver_licence_url
+  on public.driver_profiles
+  for each row execute function public.require_driver_identity_documents();
+
+commit;
