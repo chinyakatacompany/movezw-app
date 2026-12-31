@@ -1,14 +1,16 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/api/supabaseClient";
 import { useAuth } from "@/lib/AuthContext";
 import { Bell, Loader2 } from "lucide-react";
 import { EmptyState, timeAgo } from "@/lib/movezw";
 import { cn } from "@/lib/utils";
+import { playFleetJobRingtone } from "@/lib/sound";
 
 export default function Notifications() {
   const { user } = useAuth();
   const [items, setItems] = useState(null);
+  const previousNotificationIds = useRef(null);
 
   const load = useCallback(() => {
     if (!user?.id) return;
@@ -20,7 +22,18 @@ export default function Notifications() {
       .limit(50)
       .then(({ data, error }) => {
         if (error) console.error("Failed to load notifications:", error);
-        setItems(data || []);
+        const nextItems = data || [];
+        const nextIds = new Set(nextItems.map((item) => item.id));
+        if (previousNotificationIds.current !== null) {
+          const hasNewAudibleAlert = nextItems.some((item) =>
+            !previousNotificationIds.current.has(item.id) &&
+            !item.is_read &&
+            ["new_offer", "job_ring", "in_app_call"].includes(item.type)
+          );
+          if (hasNewAudibleAlert) void playFleetJobRingtone();
+        }
+        previousNotificationIds.current = nextIds;
+        setItems(nextItems);
       });
   }, [user?.id]);
 
