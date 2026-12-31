@@ -25,8 +25,8 @@ const MAX_LOADS = 10;
 
 // The recommended customer budget is a consistent $2/km for every vehicle.
 // Driver bids and customer/driver counteroffers may negotiate down, but never
-// below the marketplace floor of $1.50/km. Vehicle selection still controls
-// job matching and notification visibility, not the recommended rate.
+// below the marketplace floor of $1.50/km. The selected truck is a required
+// job detail shown to providers; it does not restrict who can see the job.
 const VEHICLE_CATEGORIES = ['Cargo Van', 'Pickup', '1–4 tonnes', '5–10 tonnes', '11–20 tonnes', '20 tonnes and above'];
 
 export default function CreateRequest() {
