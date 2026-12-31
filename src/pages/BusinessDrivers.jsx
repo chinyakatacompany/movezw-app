@@ -32,6 +32,7 @@ export default function BusinessDrivers() {
   const [error, setError] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
+  const [invitePhone, setInvitePhone] = useState("");
   const [inviteChannel, setInviteChannel] = useState("whatsapp");
   const [inviteUrl, setInviteUrl] = useState("");
   const [saving, setSaving] = useState(false);
@@ -89,6 +90,10 @@ export default function BusinessDrivers() {
       toast({ title: "Enter the driver's email address", variant: "destructive" });
       return;
     }
+    if (inviteChannel === "whatsapp" && !invitePhone.trim()) {
+      toast({ title: "Enter the driver's WhatsApp number, including country code", variant: "destructive" });
+      return;
+    }
     setSaving(true);
     try {
       const { data, error: inviteError } = await supabase.functions.invoke("fleet-driver-invite", {
@@ -96,6 +101,7 @@ export default function BusinessDrivers() {
           business_id: business.id,
           channel: inviteChannel === "email" ? "email" : "link",
           email: inviteChannel === "email" ? inviteEmail.trim().toLowerCase() : undefined,
+          phone: inviteChannel === "whatsapp" ? invitePhone.trim() : undefined,
         },
       });
       if (inviteError || data?.error) throw new Error(inviteError?.message || data.error);
@@ -109,8 +115,11 @@ export default function BusinessDrivers() {
         if (!url) throw new Error("The invitation service did not return a registration link.");
         setInviteUrl(url);
         if (inviteChannel === "whatsapp") {
+          const digits = invitePhone.replace(/\D/g, "");
+          const international = digits.startsWith("0") ? `263${digits.slice(1)}` : digits;
+          if (!/^\d{8,15}$/.test(international)) throw new Error("Enter a valid WhatsApp number with country code, for example 263771234567.");
           const message = `You are invited to register as a MoveZW driver for ${business.company_name || "our fleet"}. Open this secure link: ${url}. Complete your profile and documents, confirm your email, and wait for MoveZW Admin approval before fleet assignment.`;
-          window.location.href = `https://wa.me/?text=${encodeURIComponent(message)}`;
+          window.location.assign(`https://wa.me/${international}?text=${encodeURIComponent(message)}`);
         } else {
           await navigator.clipboard.writeText(url);
           toast({ title: "Fleet invitation link copied", description: "Share this link with the driver. It is unique to this fleet and expires in seven days." });
@@ -199,6 +208,7 @@ export default function BusinessDrivers() {
             className={`rounded-xl border px-3 py-2 text-xs font-semibold ${inviteChannel === value ? "border-[#2363d8] bg-blue-50 text-[#1e2f5e]" : "border-slate-200 text-slate-600"}`}>{label}</button>)}
         </div>
         {inviteChannel === "email" && <div className="mb-4 space-y-1.5"><Label htmlFor="fleet-invite-email">Driver email address</Label><Input id="fleet-invite-email" type="email" required value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="driver@example.com" /></div>}
+        {inviteChannel === "whatsapp" && <div className="mb-4 space-y-1.5"><Label htmlFor="fleet-invite-phone">Driver WhatsApp number</Label><Input id="fleet-invite-phone" type="tel" inputMode="tel" required value={invitePhone} onChange={(e) => setInvitePhone(e.target.value)} placeholder="263771234567" /><p className="text-xs text-slate-500">Include the country code. The invitation opens directly to this number.</p></div>}
         {inviteUrl ? <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
           <p className="text-xs font-semibold text-emerald-800">Fleet-specific invitation link created</p>
           <p className="mt-1 break-all text-xs text-slate-700">{inviteUrl}</p>
@@ -206,7 +216,7 @@ export default function BusinessDrivers() {
         </div> : null}
         <form onSubmit={createInvitation} className="space-y-3">
           <p className="text-xs leading-relaxed text-slate-500">The driver must register, confirm their email, upload a National ID image, driver's licence and profile picture, then pass MoveZW Admin verification. The fleet link and job eligibility are activated only after approval.</p>
-          <Button type="submit" disabled={saving || (inviteChannel === "email" && !inviteEmail.trim())} className="w-full bg-[#1e2f5e] hover:bg-[#263e78]">{saving ? "Creating invitation…" : inviteChannel === "email" ? "Send invitation email" : inviteChannel === "whatsapp" ? "Create WhatsApp invitation" : "Create and copy link"}</Button>
+          <Button type="submit" disabled={saving || (inviteChannel === "email" && !inviteEmail.trim()) || (inviteChannel === "whatsapp" && !invitePhone.trim())} className="w-full bg-[#1e2f5e] hover:bg-[#263e78]">{saving ? "Creating invitation…" : inviteChannel === "email" ? "Send invitation email" : inviteChannel === "whatsapp" ? "Create WhatsApp invitation" : "Create and copy link"}</Button>
         </form>
       </section>
     </div>}

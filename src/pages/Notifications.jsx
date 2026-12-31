@@ -1,14 +1,16 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/api/supabaseClient";
 import { useAuth } from "@/lib/AuthContext";
 import { Bell, Loader2 } from "lucide-react";
 import { EmptyState, timeAgo } from "@/lib/movezw";
 import { cn } from "@/lib/utils";
+import { playFleetJobRingtone, stopFleetJobRingtone } from "@/lib/sound";
 
 export default function Notifications() {
   const { user } = useAuth();
   const [items, setItems] = useState(null);
+  const announced = useRef(new Set());
 
   const load = useCallback(() => {
     if (!user?.id) return;
@@ -20,7 +22,11 @@ export default function Notifications() {
       .limit(50)
       .then(({ data, error }) => {
         if (error) console.error("Failed to load notifications:", error);
-        setItems(data || []);
+        const rows = data || [];
+        const newBid = rows.some((item) => item.type === "new_offer" && !item.is_read && !announced.current.has(item.id));
+        rows.forEach((item) => announced.current.add(item.id));
+        if (newBid) void playFleetJobRingtone();
+        setItems(rows);
       });
   }, [user?.id]);
 
@@ -37,6 +43,7 @@ export default function Notifications() {
       supabase.removeChannel(channel);
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
+      stopFleetJobRingtone();
     };
   }, [user?.id, load]);
 

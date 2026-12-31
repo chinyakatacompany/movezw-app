@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MapPin, Package, RefreshCw, Search, Truck, CalendarDays, ChevronLeft, ChevronRight, ChevronDown, BellRing, Volume2 } from "lucide-react";
+import { MapPin, Package, RefreshCw, Search, Truck, CalendarDays, ChevronLeft, ChevronRight, ChevronDown, BellRing } from "lucide-react";
 import { supabase } from "@/api/supabaseClient";
 import { useAuth } from "@/lib/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,6 @@ export default function BusinessJobs() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  const [driverError, setDriverError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [savingId, setSavingId] = useState(null);
   const [expandedJobId, setExpandedJobId] = useState(null);
@@ -60,10 +59,8 @@ export default function BusinessJobs() {
       if (driverResult.error) {
         console.warn("Eligible fleet drivers are temporarily unavailable:", driverResult.error);
         setDrivers([]);
-        setDriverError("Customer jobs are available to browse, but the eligible driver list could not be loaded. You cannot submit a fleet offer until this is resolved.");
       } else {
         setDrivers(driverResult.data || []);
-        setDriverError("");
       }
       setPage(nextPage);
     } catch (e) {
@@ -142,16 +139,10 @@ export default function BusinessJobs() {
         <Button variant="outline" onClick={stopFleetJobRingtone} className="border-amber-300 text-amber-800">Stop ringtone</Button>
         <Button variant="outline" onClick={() => load(page, true)} disabled={refreshing} className="border-[#1e2f5e] text-[#1e2f5e]"><RefreshCw className={`mr-2 h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />Refresh</Button>
       </div>} />
-    <div className="grid gap-3 sm:grid-cols-3">
-      <div className="rounded-xl border border-blue-100 bg-white p-4"><p className="text-xs font-medium text-slate-500">Open customer jobs</p><p className="mt-1 text-2xl font-bold text-[#1e2f5e]">{total}</p></div>
-      <div className="rounded-xl border border-blue-100 bg-white p-4"><p className="text-xs font-medium text-slate-500">Approved online fleet drivers</p><p className="mt-1 text-2xl font-bold text-[#1e2f5e]">{drivers.length}</p></div>
-      <div className="rounded-xl border border-blue-100 bg-white p-4"><p className="text-xs font-medium text-slate-500">Showing page</p><p className="mt-1 text-2xl font-bold text-[#1e2f5e]">{page} <span className="text-sm font-medium text-slate-400">of {pages}</span></p></div>
+    <div className="relative max-w-xl">
+      <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+      <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search jobs by route or cargo…" className="pl-9" aria-label="Search available jobs" />
     </div>
-    <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
-      <div><h2 className="font-semibold text-[#1e2f5e]">Customer job board</h2><p className="mt-1 text-xs text-slate-500">All currently open customer requests, newest first. No vehicle-size filter is applied here.</p></div>
-      <div className="relative w-full sm:max-w-sm"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter this page by route or cargo…" className="pl-9" /></div>
-    </div>
-    {driverError && <div className="rounded-xl border border-orange-200 bg-orange-50 p-4 text-sm text-orange-900">{driverError}</div>}{!driverError && !drivers.length && <div className="rounded-xl border border-orange-200 bg-orange-50 p-4 text-sm text-orange-900">You can browse all open customer jobs, but cannot submit a fleet offer until at least one linked, verified and online driver is available.</div>}
     {!visibleJobs.length ? <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center"><Package className="mx-auto h-9 w-9 text-slate-300" /><h3 className="mt-3 font-semibold text-[#1e2f5e]">{jobs.length ? "No matching jobs on this page" : "No open customer jobs right now"}</h3><p className="mt-1 text-sm text-slate-500">{jobs.length ? "Try another search term or move to another page." : "New customer transport requests will appear here when they are posted and open."}</p></div>
     : <div className="grid gap-3 sm:grid-cols-2">
       {visibleJobs.map((job) => {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/api/supabaseClient';
 import { useAuth } from '@/lib/AuthContext';
 import { createJobAudio } from '@/lib/jobAudio';
-import { playNotificationChime } from '@/lib/sound';
+import { playIncomingCallRingtone, stopFleetJobRingtone } from '@/lib/sound';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 
 export default function JobCallPanel() {
@@ -95,12 +95,12 @@ function CallPanel({ userId }) {
   useEffect(() => {
     if (!incoming || call?.status !== 'ringing') return;
     const ring = () => {
-      navigator.vibrate?.([250, 100, 250]);
-      void playNotificationChime();
+      navigator.vibrate?.([400, 150, 400, 150, 700]);
+      void playIncomingCallRingtone();
     };
     ring();
-    const timer = setInterval(ring, 2500);
-    return () => { clearInterval(timer); navigator.vibrate?.(0); };
+    const timer = setInterval(ring, 24000);
+    return () => { clearInterval(timer); stopFleetJobRingtone(); navigator.vibrate?.(0); };
   }, [incoming, call?.status]);
   const respond = async action => {
     setBusy(true);

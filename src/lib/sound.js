@@ -106,3 +106,8 @@ export async function playFleetJobRingtone() {
     stopFleetJobRingtone();
   }
 }
+
+// Incoming in-app calls use the prominent long fleet alert.
+export function playIncomingCallRingtone() {
+  return playFleetJobRingtone();
+}
