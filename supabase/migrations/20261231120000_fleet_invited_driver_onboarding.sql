@@ -54,4 +54,41 @@ create trigger require_driver_identity_documents
   on public.driver_profiles
   for each row execute function public.require_driver_identity_documents();
 
+-- Admin approval links an invited driver to the fleet once the two
+-- required identity documents have been verified; a profile photo is not
+-- part of this invitation-specific document checklist.
+create or replace function public.activate_approved_fleet_driver()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  if (auth.uid() is null or public.is_admin())
+     and new.verification_status = 'approved'
+     and (tg_op = 'INSERT' or old.verification_status is distinct from new.verification_status)
+     and nullif(trim(new.national_id_url), '') is not null
+     and nullif(trim(new.driver_licence_url), '') is not null then
+
+    update public.fleet_driver_roster r
+       set linked_user_id = new.user_id,
+           full_name = coalesce(nullif(trim(new.full_name), ''), r.full_name),
+           phone = coalesce(nullif(trim(new.phone), ''), r.phone),
+           status = 'active',
+           updated_at = now()
+     where r.invited_user_id = new.user_id
+       and r.linked_user_id is null
+       and r.status = 'invited';
+  end if;
+  return new;
+end;
+$function$;
+
+revoke all on function public.activate_approved_fleet_driver() from public, anon, authenticated;
+drop trigger if exists activate_approved_fleet_driver on public.driver_profiles;
+create trigger activate_approved_fleet_driver
+  after insert or update of verification_status, national_id_url, driver_licence_url
+  on public.driver_profiles
+  for each row execute function public.activate_approved_fleet_driver();
+
 commit;
