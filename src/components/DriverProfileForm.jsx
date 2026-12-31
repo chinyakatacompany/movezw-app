@@ -118,8 +118,8 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
       toast({ title: "Vehicle make/model and licence plate are required", variant: "destructive" });
       return;
     }
-    if (!docsOptional && (!form.national_id_url || !form.driver_licence_url || (!fleetInviteMode && (!form.vehicle_registration_url || !form.profile_picture_url)))) {
-      toast({ title: "National ID and driver’s licence are required", variant: "destructive" });
+    if (!docsOptional && (!form.national_id_url || !form.driver_licence_url || (fleetInviteMode && !form.license_class.trim()) || (!fleetInviteMode && (!form.vehicle_registration_url || !form.profile_picture_url)))) {
+      toast({ title: fleetInviteMode ? "National ID, driver's licence and licence class are required" : "National ID, driver's licence, vehicle registration and profile picture are required", variant: "destructive" });
       return;
     }
     setSaving(true);
