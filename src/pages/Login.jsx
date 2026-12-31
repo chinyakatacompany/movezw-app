@@ -35,11 +35,13 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [customerEmailLogin, setCustomerEmailLogin] = useState(false);
+  const [fleetChoiceSelected, setFleetChoiceSelected] = useState(() => ["driver", "fleet_owner"].includes(searchParams.get("role")) || ["driver", "fleet_owner"].includes(localStorage.getItem(LOGIN_ROLE_STORAGE_KEY)));
 
   const selectAccountType = (role) => {
     if (!isLoginRole(role)) return;
     localStorage.setItem(LOGIN_ROLE_STORAGE_KEY, role);
     setAccountType(role);
+    if (role === "driver" || role === "fleet_owner") setFleetChoiceSelected(true);
     setError("");
 
     // Keep the URL aligned with the user's explicit choice. Otherwise an old
@@ -181,7 +183,7 @@ export default function Login() {
             <p className="text-sm font-semibold">Customer</p>
             {accountType === "customer" && <Check className="w-4 h-4 text-primary absolute top-2 right-2" />}
           </button>
-          <button type="button" onClick={() => { selectAccountType(accountType === "fleet_owner" || accountType === "driver" ? accountType : "driver"); }}
+          <button type="button" onClick={() => { setAccountType("driver"); setFleetChoiceSelected(false); setError(""); }}
             aria-pressed={accountType !== "customer"}
             className={cn("relative rounded-xl border-2 p-3 text-left transition-all",
               accountType !== "customer" ? "border-primary bg-primary/5 ring-2 ring-primary/20" : "border-border hover:border-primary/40")}>
@@ -209,7 +211,7 @@ export default function Login() {
         </div>
       )}
 
-      {emailConfirmed && accountType !== "customer" && (
+      {emailConfirmed && accountType !== "customer" && fleetChoiceSelected && (
         <div
           className="mb-4 flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"
           role="status"
@@ -219,7 +221,9 @@ export default function Login() {
         </div>
       )}
 
-      {accountType === "customer" ? (
+      {accountType !== "customer" && !fleetChoiceSelected ? (
+        <div className="rounded-lg border border-border bg-muted/30 p-4 text-center text-sm text-muted-foreground">Choose Driver or Manager above to continue to the correct Fleet login.</div>
+      ) : accountType === "customer" ? (
         <form onSubmit={customerEmailLogin ? handleDriverSubmit : handleCustomerSubmit} className="space-y-4">
           {!customerEmailLogin && (
             <>
