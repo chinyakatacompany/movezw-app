@@ -260,7 +260,7 @@ export default function Register() {
     // straight-up wrong, not just premature.
     if (data.session) {
       toast({ title: `Welcome, ${fullName.split(" ")[0]}!`, description: "Your account is ready." });
-      navigate("/");
+      navigate(fleetInviteToken && accountType === "driver" ? "/driver/onboarding" : "/");
       return;
     }
     // Swaps this history entry for /login, then lands back on /register
