@@ -25,8 +25,8 @@ const MAX_LOADS = 10;
 
 // The recommended customer budget is a consistent $2/km for every vehicle.
 // Driver bids and customer/driver counteroffers may negotiate down, but never
-// below the marketplace floor of $1.50/km. Vehicle selection still controls
-// job matching and notification visibility, not the recommended rate.
+// below the marketplace floor of $1.50/km. The selected truck is a required
+// job detail shown to providers; it does not restrict who can see the job.
 const VEHICLE_CATEGORIES = ['Cargo Van', 'Pickup', '1–4 tonnes', '5–10 tonnes', '11–20 tonnes', '20 tonnes and above'];
 
 export default function CreateRequest() {
@@ -39,7 +39,7 @@ export default function CreateRequest() {
     cargo_type: "Furniture",
     cargo_weight: "",
     cargo_description: "",
-    vehicle_type: "Cargo Van",
+    vehicle_type: "",
     timing: "now",
     scheduled_date: "",
     budget: "",
@@ -130,6 +130,14 @@ export default function CreateRequest() {
   const submit = async (e) => {
     e.preventDefault();
     if (stops.some(s => !s.label.trim() || s.lat == null || s.lng == null)) { toast({title: "Select an exact location for every stop", variant: "destructive"}); return; }
+    if (!form.vehicle_type) {
+      toast({ title: "Select the truck you need", description: "Choose a truck size or type before posting your transport request.", variant: "destructive" });
+      return;
+    }
+    if (tripKm == null || !Number.isFinite(Number(tripKm)) || Number(tripKm) <= 0) {
+      toast({ title: "Route distance is required", description: "Select exact pickup and destination locations, then wait for the road distance to be calculated. Retry if calculation fails.", variant: "destructive" });
+      return;
+    }
     const paymentSplit = form.payment_terms === "split" ? normalizePaymentSplit(form.payment_split) : null;
     if (form.payment_terms === "split" && !paymentSplit) {
       toast({
@@ -310,11 +318,11 @@ export default function CreateRequest() {
               <Input id="weight" placeholder="e.g. 500kg" value={form.cargo_weight} onChange={(e) => set("cargo_weight", e.target.value)} />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="vehicle">Vehicle type needed</Label>
+              <Label htmlFor="vehicle">Vehicle type needed <span className="text-destructive">*</span></Label>
               <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
-                <DialogTrigger asChild><button type="button" id="vehicle" className="w-full rounded-md border px-3 py-2 flex justify-between">{form.vehicle_type}<span aria-hidden="true">⌄</span></button></DialogTrigger>
+                <DialogTrigger asChild><button type="button" id="vehicle" className="w-full rounded-md border px-3 py-2 flex justify-between">{form.vehicle_type || "Select required truck type"}<span aria-hidden="true">⌄</span></button></DialogTrigger>
                 <DialogContent className="max-h-[85dvh] overflow-auto">
-                  <DialogTitle>Choose your vehicle</DialogTitle>
+                  <DialogTitle>Choose your vehicle (required)</DialogTitle>
                   <div className="grid grid-cols-2 gap-2">
                     {VEHICLE_CATEGORIES.map((category, index) => (
                       <button type="button" key={category} aria-pressed={category === form.vehicle_type}
@@ -417,6 +425,7 @@ export default function CreateRequest() {
                 </button>
               </div>
             )}
+            {tripKm == null && !distanceLoading && <p className="text-xs font-medium text-amber-700">A confirmed road distance is required to enforce the $1.50/km minimum. Select exact route locations and retry the calculation if needed.</p>}
             <div className="relative">
               <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
