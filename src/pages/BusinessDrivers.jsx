@@ -36,6 +36,7 @@ export default function BusinessDrivers() {
   const [inviteChannel, setInviteChannel] = useState("whatsapp");
   const [inviteUrl, setInviteUrl] = useState("");
   const [saving, setSaving] = useState(false);
+  const [reviewingDriverId, setReviewingDriverId] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true); setError(false);
@@ -45,7 +46,7 @@ export default function BusinessDrivers() {
         .order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (businessError) throw businessError;
       if (!row) throw new Error("No active fleet account was found.");
-      const { data, error: directoryError } = await supabase.rpc("fleet_business_driver_directory_v2", { p_business_id: row.id });
+      const { data, error: directoryError } = await supabase.rpc("fleet_business_driver_directory_v3", { p_business_id: row.id });
       if (directoryError) throw directoryError;
       setBusiness(row); setDrivers(data || []);
       setSelectedId((current) => data?.some((d) => d.roster_id === current) ? current : data?.[0]?.roster_id || null);
@@ -80,6 +81,29 @@ export default function BusinessDrivers() {
       await load();
     } catch (inviteError) {
       toast({ title: "Invitation email was not sent", description: inviteError.message, variant: "destructive" });
+    }
+  };
+
+  const reviewDriver = async (driver, approve) => {
+    if (!driver?.roster_id || reviewingDriverId) return;
+    setReviewingDriverId(driver.roster_id);
+    try {
+      const { data, error: reviewError } = await supabase.rpc("fleet_manager_review_driver", {
+        p_roster_id: driver.roster_id,
+        p_approve: approve,
+        p_review_note: null,
+      });
+      if (reviewError) throw reviewError;
+      if (!data?.ok) throw new Error(data?.message || "The driver review was not saved.");
+      toast({
+        title: approve ? "Driver approved for MoveZW review" : "Driver rejected by your fleet",
+        description: approve ? "MoveZW Admin must confirm the driver before fleet activation." : "The driver will not be sent for Admin confirmation.",
+      });
+      await load();
+    } catch (reviewError) {
+      toast({ title: "Could not review driver", description: reviewError.message, variant: "destructive" });
+    } finally {
+      setReviewingDriverId(null);
     }
   };
 
@@ -163,7 +187,7 @@ export default function BusinessDrivers() {
         <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
           {filtered.length ? filtered.map((d) => <button key={d.roster_id} type="button" onClick={() => setSelectedId(d.roster_id)} aria-pressed={selected?.roster_id === d.roster_id}
             className={`rounded-2xl border bg-white p-4 text-left shadow-sm transition hover:border-[#2363d8] ${selected?.roster_id === d.roster_id ? "border-[#2363d8] ring-1 ring-[#2363d8]/20" : "border-slate-200"}`}>
-            <div className="flex items-center gap-3"><DriverAvatar driver={d} size="h-12 w-12" /><div className="min-w-0"><p className="truncate font-semibold text-[#1e2f5e]">{d.full_name}</p><p className="text-xs text-slate-500">{d.application_status === "awaiting_approval" ? "Awaiting MoveZW approval" : d.application_status === "registration_pending" ? "Registration submitted" : d.application_status === "approved" ? "Approved driver" : "Invitation sent"}</p></div></div>
+            <div className="flex items-center gap-3"><DriverAvatar driver={d} size="h-12 w-12" /><div className="min-w-0"><p className="truncate font-semibold text-[#1e2f5e]">{d.full_name}</p><p className="text-xs text-slate-500">{d.application_status === "awaiting_fleet_approval" ? "Awaiting your approval" : d.application_status === "awaiting_admin_approval" ? "Awaiting MoveZW Admin confirmation" : d.application_status === "rejected_by_fleet" ? "Rejected by your fleet" : d.application_status === "rejected_by_admin" ? "Rejected by MoveZW Admin" : d.application_status === "registration_pending" ? "Registration submitted" : d.application_status === "approved" ? "Approved driver" : "Invitation sent"}</p></div></div>
             <div className="mt-3 space-y-2 border-t border-slate-100 pt-3 text-xs text-slate-600">
               <p className="flex gap-2"><Phone className="h-3.5 w-3.5 shrink-0 text-[#2363d8]" />{d.phone || "Phone not provided"}</p>
               <p className="flex gap-2"><Mail className="h-3.5 w-3.5 shrink-0 text-[#2363d8]" /><span className="truncate">{d.invite_email || "Email not provided"}</span></p>
@@ -179,7 +203,7 @@ export default function BusinessDrivers() {
         <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           {selected ? <>
             <div className="flex items-center justify-between"><h2 className="font-semibold text-[#1e2f5e]">Driver Details</h2><span className="rounded-full bg-blue-50 px-2 py-1 text-[10px] font-semibold text-blue-700">{selected.roster_status}</span></div>
-            <div className="mt-5 flex flex-col items-center rounded-xl bg-slate-50 p-5 text-center"><DriverAvatar driver={selected} size="h-20 w-20" /><h3 className="mt-3 text-lg font-bold text-[#1e2f5e]">{selected.full_name}</h3><p className="text-xs text-slate-500">{selected.application_status === "awaiting_approval" ? "Awaiting MoveZW Admin approval" : selected.application_status === "registration_pending" ? "Registration submitted" : selected.application_status === "approved" ? "Approved MoveZW driver" : selected.application_status === "rejected" ? "Application rejected" : "Invitation sent"}</p></div>
+            <div className="mt-5 flex flex-col items-center rounded-xl bg-slate-50 p-5 text-center"><DriverAvatar driver={selected} size="h-20 w-20" /><h3 className="mt-3 text-lg font-bold text-[#1e2f5e]">{selected.full_name}</h3><p className="text-xs text-slate-500">{selected.application_status === "awaiting_fleet_approval" ? "Awaiting your approval" : selected.application_status === "awaiting_admin_approval" ? "Fleet approved · Awaiting MoveZW Admin confirmation" : selected.application_status === "registration_pending" ? "Registration submitted" : selected.application_status === "approved" ? "Approved MoveZW driver" : selected.application_status.startsWith("rejected") ? "Application rejected" : "Invitation sent"}</p></div>
             <div className="mt-4 space-y-3 text-sm text-slate-700">
               <p className="flex gap-3"><Phone className="h-4 w-4 text-[#2363d8]" />{selected.phone || "No phone number"}</p>
               <p className="flex gap-3 break-all"><Mail className="h-4 w-4 shrink-0 text-[#2363d8]" />{selected.invite_email || "No email"}</p>
@@ -190,6 +214,19 @@ export default function BusinessDrivers() {
             </div>
             <Button variant="outline" className="mt-5 w-full border-[#1e2f5e] text-[#1e2f5e] hover:bg-blue-50" disabled={!selected.vehicle_id}
               onClick={() => navigate(`/business/tracking?vehicle=${selected.vehicle_id}`)}>Track assigned vehicle <ArrowRight className="ml-2 h-4 w-4" /></Button>
+            {selected.application_status === "awaiting_fleet_approval" && (
+              <div className="mt-4 space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                <p className="text-xs font-semibold text-amber-900">Your approval is required</p>
+                <p className="text-xs text-amber-800">Review the driver’s submitted identity documents and profile before forwarding the application to MoveZW Admin.</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button size="sm" onClick={() => reviewDriver(selected, true)} disabled={reviewingDriverId === selected.roster_id}>
+                    {reviewingDriverId === selected.roster_id ? "Saving…" : "Approve driver"}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => reviewDriver(selected, false)} disabled={reviewingDriverId === selected.roster_id}>Reject</Button>
+                </div>
+              </div>
+            )}
+            {selected.application_status === "awaiting_admin_approval" && <p className="mt-4 rounded-xl bg-blue-50 p-3 text-xs font-medium text-blue-800">You approved this driver. MoveZW Admin must now confirm the documents before the driver can be activated.</p>}
             {selected.application_status === "invitation_sent" && selected.invite_email && <Button variant="outline" className="mt-2 w-full border-[#2363d8] text-[#2363d8]" onClick={() => resendInvitation(selected)}>Resend driver invitation email</Button>}
           </> : <div className="py-10 text-center text-sm text-slate-500"><UserRound className="mx-auto mb-2 h-7 w-7" />Select a driver to view their details.</div>}
         </aside>
