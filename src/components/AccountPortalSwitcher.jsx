@@ -11,7 +11,7 @@ export default function AccountPortalSwitcher() {
 
   if (!user || user.role === "admin") return null;
   const hasDriver = roles.includes("driver");
-  const hasManager = roles.includes("fleet_owner");
+  // A driver session must never expose the Manager portal. Managers can still\n  // switch to Driver when they have both memberships, but entering Manager\n  // requires signing in through the Fleet → Manager login choice.\n  const hasManager = user.role === "fleet_owner" && roles.includes("fleet_owner");
   const fleetAvailable = hasDriver || hasManager;
 
   const handleGroup = (event) => {
