@@ -67,9 +67,10 @@ Deno.serve(async (req) => {
     // Create an invitation-only roster placeholder. It cannot be assigned or
     // receive jobs: status stays 'invited' and linked_user_id stays null.
     let rosterIdToUse = rosterId;
+    let createdNewRoster = false;
     if (rosterId) {
       const { data: existingRoster, error: existingRosterError } = await admin.from("fleet_driver_roster")
-        .select("id,business_id,invite_email,invited_user_id,linked_user_id,status")
+        .select("id,business_id,invite_email,phone,invited_user_id,linked_user_id,status")
         .eq("id", rosterId).eq("business_id", businessId).maybeSingle();
       if (existingRosterError) throw existingRosterError;
       if (!existingRoster) return json({ error: "The fleet invitation record could not be found." }, 404);
@@ -100,6 +101,7 @@ Deno.serve(async (req) => {
       }).select("id").single();
       if (rosterError) throw rosterError;
       rosterIdToUse = createdRoster.id;
+      createdNewRoster = true;
     }
 
     const inviteUrl = `${SITE_URL}/register?role=driver&fleet_invite=${encodeURIComponent(token)}`;
@@ -109,7 +111,7 @@ Deno.serve(async (req) => {
 
     const resendKey = Deno.env.get("RESEND_API_KEY");
     if (!resendKey) {
-      await admin.from("fleet_driver_roster").delete().eq("id", rosterIdToUse);
+      if (createdNewRoster) await admin.from("fleet_driver_roster").delete().eq("id", rosterIdToUse);
       return json({ error: "Email invitations are not configured. Use WhatsApp or copy the invitation link instead." }, 503);
     }
 
@@ -146,7 +148,7 @@ Deno.serve(async (req) => {
     if (!mailResponse.ok) {
       const detail = await mailResponse.text();
       console.error("Resend fleet invitation failed:", detail);
-      await admin.from("fleet_driver_roster").delete().eq("id", rosterIdToUse);
+      if (createdNewRoster) await admin.from("fleet_driver_roster").delete().eq("id", rosterIdToUse);
       return json({ error: "The email provider rejected the invitation. Check the configured sender domain and try again." }, 502);
     }
     return json({ ok: true, email_sent: true, expires_at: expiresAt, message: `Driver registration invitation sent to ${email}. The fleet link activates after fleet manager approval. MoveZW Admin may independently review and unapprove the driver if necessary.` });
