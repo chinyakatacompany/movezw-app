@@ -115,12 +115,9 @@ export default function BusinessDashboard() {
   }, [loading]);
 
   const activeJobs = jobs.filter((j) => ["confirmed", "en_route_pickup", "collected", "in_transit", "delivered"].includes(j.status)).length;
-  const completed = jobs.filter((j) => j.status === "completed").length;
-  const earnings = jobs.filter((j) => j.status === "completed").reduce((s, j) => s + (j.accepted_price || 0), 0);
   const activeVehicles = vehicles.filter((v) => v.status === "active").length;
   const maintenanceVehicles = vehicles.filter((v) => v.status === "in_maintenance").length;
   const retiredVehicles = vehicles.filter((v) => v.status === "retired").length;
-  const linkedDrivers = drivers.filter((d) => d.status === "active" && d.linked_user_id).length;
   const pendingDriverInvites = drivers.filter((d) => d.status === "invited").length;
   const availableVehicles = vehicles.filter((v) => v.status === "active" && !v.assigned_driver_id).length;
   const assignedVehicles = vehicles.filter((v) => Boolean(v.assigned_driver_id));
@@ -334,25 +331,24 @@ export default function BusinessDashboard() {
   ];
 
   return (
-    <div className="p-4 sm:p-6 max-w-6xl mx-auto space-y-6">
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <div><p className="mb-1 text-[11px] font-bold uppercase tracking-[0.16em] text-[#2363d8]">{business.company_name}</p>
-          <h1 className="text-2xl font-extrabold tracking-tight text-[#1e2f5e] sm:text-[28px]">Fleet Management Dashboard</h1>
-          <p className="mt-1 text-sm text-slate-500">Welcome back, {user?.full_name || business.owner_name || "Fleet Manager"}. Here’s your fleet overview.</p>
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-7">
+      <div className="mb-2 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="mb-1 text-[11px] font-bold uppercase tracking-[0.18em] text-[#2363d8]">{business.company_name}</p>
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#14264f] sm:text-3xl">Fleet overview</h1>
+          <p className="mt-1 text-sm text-slate-500">Good to see you, {user?.full_name || business.owner_name || "Fleet Manager"}. Here’s what’s happening across your fleet.</p>
         </div>
-        <div className="flex flex-wrap gap-2"><Link to="/business/jobs"><Button size="sm" className="bg-[#1e2f5e] hover:bg-[#263e78]">Find open jobs</Button></Link>
-          <Link to="/business/tracking"><Button size="sm" variant="outline" className="border-[#1e2f5e] text-[#1e2f5e]"><MapPin className="mr-1 h-4 w-4"/>Live tracking</Button></Link></div>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/business/jobs"><Button size="sm" className="h-10 rounded-xl bg-[#155eef] px-4 hover:bg-[#124fc9]">Find available jobs</Button></Link>
+          <Link to="/business/tracking"><Button size="sm" variant="outline" className="h-10 rounded-xl border-slate-200 bg-white px-4 text-[#14264f]"><MapPin className="mr-1.5 h-4 w-4"/>Live tracking</Button></Link>
+        </div>
       </div>
 
-      <section id="fleet-earnings" className="scroll-mt-20 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <KPICard icon={Truck} label="Total Trucks" value={vehicles.length} tone="primary" sub="Registered vehicles" />
-        <KPICard icon={CheckCircle2} label="Active Trucks" value={activeVehicles} tone="emerald" sub="In service" />
-        <KPICard icon={Truck} label="Available / Unassigned" value={availableVehicles} tone="accent" sub="Active, no driver assigned" />
-        <KPICard icon={Package} label="Active Jobs" value={activeJobs} tone="primary" sub="Current fleet deliveries" />
-        <KPICard icon={Users} label="Total Drivers" value={drivers.length} tone="accent" sub="Fleet roster" />
-        <KPICard icon={CheckCircle2} label="Linked Drivers" value={linkedDrivers} tone="emerald" sub="MoveZW accounts linked" />
-        <KPICard icon={Users} label="Pending Invites" value={pendingDriverInvites} tone="accent" sub="Awaiting driver signup" />
-        <KPICard icon={DollarSign} label="Total Earnings" value={formatMoney(earnings)} tone="emerald" sub="Completed fleet deliveries" />
+      <section id="fleet-earnings" className="scroll-mt-20 grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <KPICard icon={Truck} label="Active vehicles" value={activeVehicles} tone="primary" sub="Currently in service" />
+        <KPICard icon={CheckCircle2} label="Available trucks" value={availableVehicles} tone="emerald" sub="Ready for assignment" />
+        <KPICard icon={Package} label="Jobs in progress" value={activeJobs} tone="primary" sub="Current fleet deliveries" />
+        <KPICard icon={Users} label="Fleet drivers" value={drivers.length} tone="accent" sub="Registered on your roster" />
       </section>
 
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(290px,0.85fr)]">
@@ -367,13 +363,21 @@ export default function BusinessDashboard() {
           </table></div> : <div className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">No fleet jobs have been assigned yet.</div>}
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="mb-4 flex items-center justify-between"><div><h2 className="font-bold text-[#1e2f5e]">Driver Activity</h2><p className="mt-1 text-xs text-slate-500">Latest driver roster updates.</p></div><Link to="/business/drivers" className="text-xs font-bold text-[#2363d8] hover:underline">View all</Link></div>
-          <div className="space-y-4">{drivers.slice(0,5).map((driver) => <div key={driver.id} className="flex items-start gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#1e2f5e]/10 text-xs font-bold text-[#1e2f5e]">{(driver.full_name || "D").split(/\s+/).slice(0,2).map((p) => p[0]).join("").toUpperCase()}</span>
-            <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#1e2f5e]">{driver.full_name}</p><p className="mt-0.5 text-[11px] text-slate-500">{driver.linked_user_id ? "MoveZW account linked" : "Invitation awaiting signup"}</p></div>
-            <span className="whitespace-nowrap text-[10px] text-slate-400">{formatDate(driver.created_at)}</span>
-          </div>)}
-          {!drivers.length && <p className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">Add drivers to see their roster status here.</p>}</div>
+          <div className="mb-4 flex items-center justify-between gap-3"><div><h2 className="font-bold text-[#14264f]">Needs attention</h2><p className="mt-1 text-xs text-slate-500">A short list of items to keep your fleet moving.</p></div></div>
+          <div className="space-y-3">
+            {pendingDriverInvites > 0 && <Link to="/business/drivers" className="flex items-center gap-3 rounded-xl border border-blue-100 bg-blue-50/70 p-3 transition hover:border-blue-200 hover:bg-blue-50">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#155eef]"><Users className="h-5 w-5" /></span>
+              <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-[#14264f]">{pendingDriverInvites} pending driver {pendingDriverInvites === 1 ? "invitation" : "invitations"}</span><span className="mt-0.5 block text-xs text-slate-500">Review your driver roster and invitation status.</span></span>
+              <span className="text-lg text-[#155eef]">›</span>
+            </Link>}
+            {maintenanceSoon.length > 0 && <Link to="/business/expenses" className="flex items-center gap-3 rounded-xl border border-amber-100 bg-amber-50/70 p-3 transition hover:border-amber-200 hover:bg-amber-50">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-amber-600"><Wrench className="h-5 w-5" /></span>
+              <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-[#14264f]">{maintenanceSoon.length} vehicle {maintenanceSoon.length === 1 ? "needs" : "items need"} maintenance attention</span><span className="mt-0.5 block text-xs text-slate-500">Check upcoming or active service work.</span></span>
+              <span className="text-lg text-amber-600">›</span>
+            </Link>}
+            {pendingDriverInvites === 0 && maintenanceSoon.length === 0 && <div className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800"><span className="font-semibold">You’re all caught up.</span><p className="mt-1 text-xs text-emerald-700">There are no pending invitations or maintenance reminders.</p></div>}
+            <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs"><span className="text-slate-500">Drivers on your roster</span><Link to="/business/drivers" className="font-semibold text-[#155eef] hover:underline">Manage drivers →</Link></div>
+          </div>
         </div>
       </section>
 
@@ -387,9 +391,9 @@ export default function BusinessDashboard() {
           </AreaChart></ResponsiveContainer></div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="font-bold text-[#1e2f5e]">Fleet Status</h2><p className="mt-1 text-xs text-slate-500">Current vehicle registration status.</p>
+          <h2 className="font-bold text-[#1e2f5e]">Vehicle status</h2><p className="mt-1 text-xs text-slate-500">How your registered vehicles are currently classified.</p>
           <div className="mt-5 flex items-center gap-5"><div className="relative h-32 w-32 shrink-0 rounded-full" style={{ background: vehicles.length ? `conic-gradient(#2363d8 0 ${(activeVehicles/vehicles.length)*100}%, #ff922b ${(activeVehicles/vehicles.length)*100}% ${((activeVehicles+maintenanceVehicles)/vehicles.length)*100}%, #94a3b8 ${((activeVehicles+maintenanceVehicles)/vehicles.length)*100}% 100%)` : "#e2e8f0" }}>
-            <div className="absolute inset-3 flex flex-col items-center justify-center rounded-full bg-white"><span className="text-2xl font-extrabold text-[#1e2f5e]">{utilization}%</span><span className="text-[10px] text-slate-500">Active</span></div></div>
+            <div className="absolute inset-3 flex flex-col items-center justify-center rounded-full bg-white"><span className="text-2xl font-extrabold text-[#1e2f5e]">{utilization}%</span><span className="text-[10px] text-slate-500">In service</span></div></div>
             <div className="min-w-0 flex-1 space-y-3 text-xs">
               <div className="flex items-center justify-between gap-3"><span className="flex items-center gap-2 text-slate-600"><i className="h-2.5 w-2.5 rounded-full bg-[#2363d8]" />Active</span><b className="text-[#1e2f5e]">{activeVehicles}</b></div>
               <div className="flex items-center justify-between gap-3"><span className="flex items-center gap-2 text-slate-600"><i className="h-2.5 w-2.5 rounded-full bg-[#ff922b]" />Maintenance</span><b className="text-[#1e2f5e]">{maintenanceVehicles}</b></div>
