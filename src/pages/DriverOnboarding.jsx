@@ -14,6 +14,7 @@ export default function DriverOnboarding() {
   useDriverProfileRefresh(user?.id, setExisting);
   const [loading, setLoading] = useState(true);
   const [fleetInviteMode, setFleetInviteMode] = useState(false);
+  const [inviteError, setInviteError] = useState("");
   const [email, setEmail] = useState("");
 
   useEffect(() => {
@@ -37,6 +38,8 @@ export default function DriverOnboarding() {
           });
           if (acceptError) {
             console.error("Could not accept fleet driver invitation:", acceptError);
+            if (active) setInviteError(acceptError.message || "This fleet invitation could not be verified. Ask your fleet manager for a new link.");
+            return;
           } else {
             const { error: metadataError } = await supabase.auth.updateUser({
               data: { ...(authUser.user_metadata || {}), fleet_invite_token: null },
@@ -67,6 +70,21 @@ export default function DriverOnboarding() {
 
   if (loading) {
     return <LoadingScreen />;
+  }
+
+  if (inviteError) {
+    return (
+      <div className="mx-auto max-w-lg p-6">
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+          <h1 className="text-lg font-semibold text-amber-950">We couldn’t verify this fleet invitation</h1>
+          <p className="mt-2 text-sm text-amber-900">{inviteError}</p>
+          <p className="mt-2 text-sm text-amber-900">No fleet driver registration has been completed. Contact your fleet manager for a fresh invitation if this link has expired or was sent to another person.</p>
+          <button type="button" onClick={() => navigate("/login?role=driver")} className="mt-4 rounded-xl bg-[#1e2f5e] px-4 py-2.5 text-sm font-semibold text-white">
+            Return to Driver login
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
