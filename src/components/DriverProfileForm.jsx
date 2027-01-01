@@ -118,8 +118,8 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
       toast({ title: "Vehicle make/model and licence plate are required", variant: "destructive" });
       return;
     }
-    if (!docsOptional && (!form.national_id_url || !form.driver_licence_url || (fleetInviteMode && !form.license_class.trim()) || (!fleetInviteMode && (!form.vehicle_registration_url || !form.profile_picture_url)))) {
-      toast({ title: fleetInviteMode ? "National ID, driver's licence and licence class are required" : "National ID, driver's licence, vehicle registration and profile picture are required", variant: "destructive" });
+    if (!docsOptional && (!form.national_id_url || !form.driver_licence_url || (fleetInviteMode && (!form.license_class.trim() || !form.profile_picture_url)) || (!fleetInviteMode && (!form.vehicle_registration_url || !form.profile_picture_url)))) {
+      toast({ title: fleetInviteMode ? "National ID, driver's licence, licence class and profile picture are required" : "National ID, driver's licence, vehicle registration and profile picture are required", variant: "destructive" });
       return;
     }
     setSaving(true);
@@ -141,7 +141,7 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
         license_class: form.license_class || null,
         defensive_driving_licence_url: form.defensive_driving_licence_url || null,
         vehicle_registration_url: fleetInviteMode ? null : form.vehicle_registration_url,
-        profile_picture_url: fleetInviteMode ? null : form.profile_picture_url,
+        profile_picture_url: form.profile_picture_url,
         verification_status: status,
         // Flags this driver as approved without the normal document check
         // so it's visible later in AdminVerification's list (shown for any
@@ -184,8 +184,8 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
     <form onSubmit={submit} className="space-y-5">
       <div className="bg-card rounded-2xl border border-border p-4 space-y-4">
         <h2 className="text-sm font-semibold">Profile</h2>
-        {!fleetInviteMode && <p className="text-xs text-muted-foreground text-center">A clear profile picture is required for driver verification.</p> }
-        {!fleetInviteMode && <div className="flex justify-center">
+        <p className="text-xs text-muted-foreground text-center">A clear profile picture is required for driver verification. Tap below to take a selfie or choose a photo.</p>
+        <div className="flex justify-center">
           <label className="relative cursor-pointer">
             <div className="w-24 h-24 rounded-full bg-muted flex items-center justify-center overflow-hidden">
               {form.profile_picture_url ? (
@@ -194,7 +194,7 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
                 <Upload className="w-7 h-7 text-muted-foreground" />
               )}
             </div>
-            <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={async (e) => {
+            <input type="file" accept="image/*" capture="user" className="hidden" onChange={async (e) => {
               const f = e.target.files?.[0]; if (!f) return;
               try {
                 const url = await uploadDocument(f, userId);
@@ -206,7 +206,7 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
               }
             }} />
           </label>
-        </div>}
+        </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
             <Label htmlFor="name">Full name (first and surname) *</Label>
