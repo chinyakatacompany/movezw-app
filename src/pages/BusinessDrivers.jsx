@@ -107,8 +107,8 @@ export default function BusinessDrivers() {
       if (reviewError) throw reviewError;
       if (!data?.ok) throw new Error(data?.message || "The driver review was not saved.");
       toast({
-        title: approve ? "Driver approved for MoveZW review" : "Driver rejected by your fleet",
-        description: approve ? "MoveZW Admin must confirm the driver before fleet activation." : "The driver will not be sent for Admin confirmation.",
+        title: approve ? "Driver activated in your fleet" : "Driver rejected by your fleet",
+        description: approve ? "The driver is now active in your fleet. MoveZW Admin may independently review and unapprove if necessary." : "The driver will not be activated in your fleet.",
       });
       await load();
     } catch (reviewError) {
@@ -244,7 +244,7 @@ export default function BusinessDrivers() {
                 </div>
               </div>
             )}
-            {selected.application_status === "awaiting_admin_approval" && <p className="mt-4 rounded-xl bg-blue-50 p-3 text-xs font-medium text-blue-800">You approved this driver. MoveZW Admin must now confirm the documents before the driver can be activated.</p>}
+            {selected.application_status === "active_awaiting_admin_review" && <p className="mt-4 rounded-xl bg-blue-50 p-3 text-xs font-medium text-blue-800">You approved this driver and the fleet membership is active. MoveZW Admin may review the documents and can unapprove the driver if necessary.</p>}
             {selected.application_status === "invitation_sent" && selected.invite_email && <Button variant="outline" className="mt-2 w-full border-[#2363d8] text-[#2363d8]" onClick={() => resendInvitation(selected)}>Resend driver invitation email</Button>}
           </> : <div className="py-10 text-center text-sm text-slate-500"><UserRound className="mx-auto mb-2 h-7 w-7" />Select a driver to view their details.</div>}
         </aside>
@@ -253,7 +253,7 @@ export default function BusinessDrivers() {
     {showAdd && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) { setShowAdd(false); setInviteUrl(""); } }}>
       <section role="dialog" aria-modal="true" aria-labelledby="add-fleet-driver" className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
         <div className="mb-4 flex items-center justify-between"><h2 id="add-fleet-driver" className="font-semibold text-[#1e2f5e]">Register New Driver</h2><button type="button" onClick={() => { setShowAdd(false); setInviteUrl(""); }} aria-label="Close" className="rounded-md p-1 hover:bg-slate-100"><X className="h-4 w-4" /></button></div>
-        <p className="mb-4 text-sm text-slate-600">Create a secure invitation for this fleet. The driver enters their own details and uploads their National ID, driver’s licence, licence class and profile photo. You review the application first; MoveZW Admin gives final confirmation.</p>
+        <p className="mb-4 text-sm text-slate-600">Create a secure invitation for this fleet. The driver enters their own details and uploads their National ID, driver’s licence, licence class and profile photo. You review and approve the application first; the driver becomes active in your fleet. MoveZW Admin can independently review and unapprove if necessary.</p>
         <div className="mb-4 grid grid-cols-3 gap-2">
           {[
             ["whatsapp", "WhatsApp"],
