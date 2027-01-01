@@ -35,6 +35,32 @@ update public.driver_profiles d
        and r.linked_user_id is null
    );
 
+-- Let a fleet manager view only the private verification documents of
+-- drivers invited into that manager's own active fleet. Applicants and other
+-- fleet owners remain unable to read these objects.
+drop policy if exists verification_docs_read on storage.objects;
+create policy verification_docs_read
+  on storage.objects
+  for select
+  to public
+  using (
+    bucket_id = 'verification-docs'
+    and (
+      owner = auth.uid()
+      or public.is_admin()
+      or exists (
+        select 1
+          from public.fleet_driver_roster r
+          join public.businesses b on b.id = r.business_id
+         where r.invited_user_id::text = (storage.foldername(name))[1]
+           and r.status = 'invited'
+           and r.linked_user_id is null
+           and b.owner_id = auth.uid()
+           and b.status::text = 'active'
+      )
+    )
+  );
+
 create index if not exists driver_profiles_fleet_manager_review_idx
   on public.driver_profiles(fleet_manager_approval_status, created_at desc)
   where fleet_manager_approval_status is not null;
