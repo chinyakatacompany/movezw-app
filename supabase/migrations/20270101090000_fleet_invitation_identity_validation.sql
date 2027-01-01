@@ -2,7 +2,7 @@
 -- before Register.jsx adds a Driver membership. This avoids leaving a new
 -- portal attached when the invitation is expired, deleted, or belongs to
 -- another person.
-CREATE OR REPLACE FUNCTION public.validate_fleet_driver_invitation(p_token text)
+CREATE OR REPLACE FUNCTION public.validate_fleet_driver_invitation(p_token text, p_phone text)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -12,6 +12,7 @@ DECLARE
   v_uid uuid := auth.uid();
   v_email text;
   v_profile_phone text;
+  v_effective_phone text;
   v_roster record;
   v_token_hash text;
   v_invite_phone_digits text;
@@ -37,6 +38,8 @@ BEGIN
     INTO v_profile_phone
     FROM public.profiles p
    WHERE p.id = v_uid;
+
+  v_effective_phone := coalesce(nullif(v_profile_phone, ''), p_phone);
 
   v_token_hash := encode(
     extensions.digest(convert_to(trim(p_token), 'UTF8'), 'sha256'),
@@ -67,7 +70,7 @@ BEGIN
   -- (+2637...) formats match without accepting a different phone identity.
   IF v_roster.phone IS NOT NULL THEN
     v_invite_phone_digits := right(regexp_replace(v_roster.phone, '[^0-9]', '', 'g'), 9);
-    v_profile_phone_digits := right(regexp_replace(coalesce(v_profile_phone, ''), '[^0-9]', '', 'g'), 9);
+    v_profile_phone_digits := right(regexp_replace(coalesce(v_effective_phone, ''), '[^0-9]', '', 'g'), 9);
 
     IF length(v_invite_phone_digits) <> 9
        OR length(v_profile_phone_digits) <> 9
@@ -81,8 +84,8 @@ BEGIN
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION public.validate_fleet_driver_invitation(text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.validate_fleet_driver_invitation(text) TO authenticated;
+REVOKE ALL ON FUNCTION public.validate_fleet_driver_invitation(text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.validate_fleet_driver_invitation(text, text) TO authenticated;
 
 -- Keep the final acceptance RPC independently secure: the invitation phone
 -- must still match the profile phone at the moment the token is consumed.
