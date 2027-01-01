@@ -17,7 +17,6 @@ import ProtectedRoute from '@/components/ProtectedRoute';
 import RoleGuard from '@/components/RoleGuard';
 import AppLayout from '@/components/AppLayout';
 import BusinessLayout from '@/components/BusinessLayout';
-import AccountPortalSwitcher from '@/components/AccountPortalSwitcher';
 import AdminLayout from '@/components/AdminLayout';
 import Landing from '@/pages/Landing';
 import Login from '@/pages/Login';
@@ -124,7 +123,6 @@ const AuthenticatedApp = () => {
   // Render the main app
   return (
     <>
-    {(!location.pathname.startsWith("/business") || ["/business/onboarding", "/business/pending"].includes(location.pathname)) && <div className="fixed right-3 top-3 z-50"><AccountPortalSwitcher /></div>}
     <DriverLocationNotice />
     <DriverLocationPing />
     <NativePushRegistration />
