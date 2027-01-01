@@ -8,7 +8,6 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { supabase } from "@/api/supabaseClient";
-import AccountPortalSwitcher from "@/components/AccountPortalSwitcher";
 
 const NAV = [
   { label: "Dashboard", to: "/business", icon: LayoutDashboard, active: (l) => l.pathname === "/business" && !l.hash },
@@ -108,7 +107,6 @@ export default function BusinessLayout() {
             <Link to="/business/notifications" aria-label="Notifications" className="relative flex h-9 w-9 items-center justify-center rounded-lg text-[#1e2f5e] hover:bg-slate-100">
               <Bell className="h-[18px] w-[18px]" />{unread > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[#ff922b] ring-2 ring-white" />}
             </Link>
-            <AccountPortalSwitcher />
             <div className="hidden h-8 w-px bg-slate-200 md:block" />
             <div className="hidden text-right sm:block">
               <p className="max-w-[180px] truncate text-xs font-semibold text-[#1e2f5e]">{user?.full_name || user?.email || "Fleet Manager"}</p>
