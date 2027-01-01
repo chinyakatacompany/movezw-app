@@ -98,7 +98,7 @@ export default function BusinessDrivers() {
 
   const deleteInvitation = async (driver) => {
     if (!driver?.roster_id || deletingInvitationId) return;
-    const confirmed = window.confirm(\`Delete the invitation for \${driver.full_name || driver.invite_email || "this driver"}? This only removes an invitation that has not been accepted. It does not delete a MoveZW account.\`);
+    const confirmed = window.confirm("Delete the invitation for " + (driver.full_name || driver.invite_email || "this driver") + "? This only removes an invitation that has not been accepted. It does not delete a MoveZW account.");
     if (!confirmed) return;
     setDeletingInvitationId(driver.roster_id);
     try {
