@@ -19,18 +19,45 @@ export default function DriverOnboarding() {
   useEffect(() => {
     if (!user?.id) return;
     let active = true;
-    Promise.all([
-      supabase.auth.getUser(),
-      supabase.rpc("is_my_fleet_driver_invitation"),
-      supabase.from("driver_profiles").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(1),
-    ]).then(([authResult, inviteResult, profileResult]) => {
-      if (!active) return;
-      setEmail(authResult.data?.user?.email || "");
-      if (inviteResult.error) console.error("Could not check fleet invitation:", inviteResult.error);
-      setFleetInviteMode(Boolean(inviteResult.data));
-      if (profileResult.error) console.error("Failed to load driver profile:", profileResult.error);
-      setExisting(profileResult.data?.[0] || null);
-    }).finally(() => { if (active) setLoading(false); });
+    (async () => {
+      try {
+        const authResult = await supabase.auth.getUser();
+        const authUser = authResult.data?.user;
+        setEmail(authUser?.email || "");
+
+        // The invitation token is carried in trusted Auth metadata so the
+        // driver can finish accepting it after confirming their email on
+        // another device or browser. Accept it here before checking the
+        // invitation state; the acceptance RPC binds the authenticated user
+        // to the roster and consumes the one-time token.
+        const inviteToken = authUser?.user_metadata?.fleet_invite_token;
+        if (inviteToken) {
+          const { error: acceptError } = await supabase.rpc("accept_fleet_driver_invitation", {
+            p_token: inviteToken,
+          });
+          if (acceptError) {
+            console.error("Could not accept fleet driver invitation:", acceptError);
+          } else {
+            const { error: metadataError } = await supabase.auth.updateUser({
+              data: { ...(authUser.user_metadata || {}), fleet_invite_token: null },
+            });
+            if (metadataError) console.error("Could not clear the consumed invitation token:", metadataError);
+          }
+        }
+
+        const [inviteResult, profileResult] = await Promise.all([
+          supabase.rpc("is_my_fleet_driver_invitation"),
+          supabase.from("driver_profiles").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(1),
+        ]);
+        if (!active) return;
+        if (inviteResult.error) console.error("Could not check fleet invitation:", inviteResult.error);
+        setFleetInviteMode(Boolean(inviteResult.data));
+        if (profileResult.error) console.error("Failed to load driver profile:", profileResult.error);
+        setExisting(profileResult.data?.[0] || null);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
     return () => { active = false; };
   }, [user?.id]);
 
