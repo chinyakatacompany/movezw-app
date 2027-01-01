@@ -166,7 +166,7 @@ declare
   v_profile_photo text;
   v_license_class text;
 begin
-  if v_uid is null or public.is_admin() then
+  if v_uid is null or public.is_admin() or p_approve is null then
     raise exception 'A signed-in fleet manager account is required.' using errcode = '42501';
   end if;
 
@@ -344,7 +344,8 @@ returns table(
   fleet_manager_approval_status text,
   national_id_url text,
   driver_licence_url text,
-  license_class text
+  license_class text,
+  defensive_driving_licence_url text
 )
 language plpgsql
 stable
@@ -385,14 +386,16 @@ begin
          dp.fleet_manager_approval_status,
          dp.national_id_url,
          dp.driver_licence_url,
-         dp.license_class
+         dp.license_class,
+         dp.defensive_driving_licence_url
     from public.fleet_driver_roster r
     left join public.profiles p on p.id = coalesce(r.linked_user_id, r.invited_user_id)
     left join lateral (
       select d.user_id as profile_user_id, d.full_name, d.phone, d.profile_picture_url,
              d.verification_status, d.availability_status, d.completed_jobs, d.rating_avg,
              d.fleet_manager_approval_status, d.national_id_url,
-             d.driver_licence_url, d.license_class
+             d.driver_licence_url, d.license_class,
+             d.defensive_driving_licence_url
         from public.driver_profiles d
        where d.user_id = coalesce(r.linked_user_id, r.invited_user_id)
        order by d.created_at desc limit 1
