@@ -131,7 +131,7 @@ export default function AdminVerification() {
   return (
     <div className="p-4 sm:p-6 max-w-5xl mx-auto">
       <h1 className="text-2xl font-bold tracking-tight mb-1">Driver verification</h1>
-      <p className="text-sm text-muted-foreground mb-5">Review submitted documents and give final confirmation. Fleet-invited drivers appear here only after their own fleet manager approves them.</p>
+      <p className="text-sm text-muted-foreground mb-5">Review fleet-approved drivers' documents. Fleet managers activate their drivers; MoveZW Admin can independently approve or unapprove them.</p>
 
       {noProfileDrivers && noProfileDrivers.length > 0 && (
         <div className="mb-6 bg-amber-50 border border-amber-200 rounded-2xl p-4">
@@ -276,7 +276,7 @@ export default function AdminVerification() {
           <label className="space-y-2 text-sm font-medium">Review note (optional)
             <textarea className="block min-h-20 w-full rounded-xl border bg-background p-3 font-normal" maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} disabled={Boolean(acting)} placeholder="Summarize the document review" />
           </label>
-          <label className="flex items-start gap-3 text-sm"><input type="checkbox" className="mt-1" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} disabled={Boolean(acting) || !documentsPresent(selected)} />I have reviewed the current ID, driving licence and vehicle registration and confirm they are acceptable.</label>
+          <label className="flex items-start gap-3 text-sm"><input type="checkbox" className="mt-1" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} disabled={Boolean(acting) || !documentsPresent(selected)} />I have reviewed the submitted identity and driving documents and confirm they are acceptable.</label>
           <button type="button" className="rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50" disabled={Boolean(acting) || !reviewed || !documentsPresent(selected)} onClick={() => selected && void decide(selected, "approved")}>
             {acting === selected?.id ? "Reapproving…" : "Reapprove driver"}
           </button>
@@ -289,7 +289,7 @@ export default function AdminVerification() {
         onClose={() => setUnapproveTarget(null)}
         onConfirm={() => unapproveTarget && unapprove(unapproveTarget)}
         title={`Unapprove ${unapproveTarget?.full_name || "this driver"}?`}
-        description="The driver will immediately stop qualifying for new jobs and return to pending verification. Existing accepted deliveries will not be cancelled."
+        description="The driver will immediately stop qualifying for new jobs. The fleet membership remains with the manager, but the driver cannot receive new fleet jobs until Admin approves again. Existing accepted deliveries will not be cancelled."
         confirmText="Unapprove driver"
         destructive
       />
