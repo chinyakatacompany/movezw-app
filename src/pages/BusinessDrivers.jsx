@@ -153,7 +153,7 @@ export default function BusinessDrivers() {
           const digits = invitePhone.replace(/\D/g, "");
           const international = digits.startsWith("0") ? `263${digits.slice(1)}` : digits;
           if (!/^\d{8,15}$/.test(international)) throw new Error("Enter a valid WhatsApp number with country code, for example 263771234567.");
-          const message = `You are invited to register as a MoveZW driver for ${business.company_name || "our fleet"}. Open this secure link: ${url}. Complete your profile and documents, confirm your email, and wait for MoveZW Admin approval before fleet assignment.`;
+          const message = `You are invited to register as a MoveZW driver for ${business.company_name || "our fleet"}. Open this secure link: ${url}. Complete your profile and documents, confirm your email, then wait for your fleet manager review and MoveZW Admin final confirmation before fleet assignment.`;
           window.location.assign(`https://wa.me/${international}?text=${encodeURIComponent(message)}`);
         } else {
           await navigator.clipboard.writeText(url);
@@ -214,7 +214,7 @@ export default function BusinessDrivers() {
         <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           {selected ? <>
             <div className="flex items-center justify-between"><h2 className="font-semibold text-[#1e2f5e]">Driver Details</h2><span className="rounded-full bg-blue-50 px-2 py-1 text-[10px] font-semibold text-blue-700">{selected.roster_status}</span></div>
-            <div className="mt-5 flex flex-col items-center rounded-xl bg-slate-50 p-5 text-center"><DriverAvatar driver={selected} size="h-20 w-20" /><h3 className="mt-3 text-lg font-bold text-[#1e2f5e]">{selected.full_name}</h3><p className="text-xs text-slate-500">{selected.application_status === "awaiting_fleet_approval" ? "Awaiting your approval" : selected.application_status === "awaiting_admin_approval" ? "Fleet approved · Awaiting MoveZW Admin confirmation" : selected.application_status === "registration_pending" ? "Registration submitted" : selected.application_status === "approved" ? "Approved MoveZW driver" : selected.application_status.startsWith("rejected") ? "Application rejected" : "Invitation sent"}</p></div>
+            <div className="mt-5 flex flex-col items-center rounded-xl bg-slate-50 p-5 text-center"><DriverAvatar driver={selected} size="h-20 w-20" /><h3 className="mt-3 text-lg font-bold text-[#1e2f5e]">{selected.full_name}</h3><p className="text-xs text-slate-500">{selected.application_status === "awaiting_fleet_approval" ? "Awaiting your approval" : selected.application_status === "awaiting_admin_approval" ? "Fleet approved · Awaiting MoveZW Admin confirmation" : selected.application_status === "registration_pending" ? "Registration submitted" : selected.application_status === "approved" ? "Approved MoveZW driver" : selected.application_status?.startsWith("rejected") ? "Application rejected" : "Invitation sent"}</p></div>
             <div className="mt-4 space-y-3 text-sm text-slate-700">
               <p className="flex gap-3"><Phone className="h-4 w-4 text-[#2363d8]" />{selected.phone || "No phone number"}</p>
               <p className="flex gap-3 break-all"><Mail className="h-4 w-4 shrink-0 text-[#2363d8]" />{selected.invite_email || "No email"}</p>
