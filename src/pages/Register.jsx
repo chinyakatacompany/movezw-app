@@ -68,9 +68,28 @@ export default function Register() {
         setFullName(profile.full_name || "");
         setPhone(profile.phone || "");
       }
+      if (active) setEmail(data.user.email || "");
     });
     return () => { active = false; };
   }, []);
+
+  const useDifferentAccount = async () => {
+    setLoading(true);
+    const { error: signOutError } = await supabase.auth.signOut();
+    setLoading(false);
+    if (signOutError) {
+      setError(getErrorMessage(signOutError));
+      return;
+    }
+    setIsAddingMembership(false);
+    setIsAnonymousAccount(false);
+    setFullName("");
+    setPhone("");
+    setEmail("");
+    setPassword("");
+    setConfirmPassword("");
+    setError("");
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -107,7 +126,11 @@ export default function Register() {
         );
         confirmationUrl.searchParams.set("add", "1");
         const { error: upgradeError } = await supabase.auth.updateUser(
-          { email, password },
+          {
+            email,
+            password,
+            ...(fleetInviteToken ? { data: { fleet_invite_token: fleetInviteToken } } : {}),
+          },
           { emailRedirectTo: confirmationUrl.toString() }
         );
         setLoading(false);
@@ -117,6 +140,20 @@ export default function Register() {
         }
         setMembershipConfirmationSent(true);
         return;
+      }
+
+      // Validate a fleet invitation against this signed-in identity before
+      // adding Driver membership. This prevents an expired, deleted, or
+      // mismatched invitation from leaving an unrelated Driver portal behind.
+      if (fleetInviteToken) {
+        const { error: inviteValidationError } = await supabase.rpc("validate_fleet_driver_invitation", {
+          p_token: fleetInviteToken,
+        });
+        if (inviteValidationError) {
+          setLoading(false);
+          setError(getErrorMessage(inviteValidationError));
+          return;
+        }
       }
 
       const { error: membershipError } = await supabase.rpc("register_my_account_role", {
@@ -320,9 +357,23 @@ export default function Register() {
       }
     >
       {isAddingMembership && (
-        <div className="mb-4 rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm text-foreground">
-          You are signed in. Adding another account type will attach it to this same MoveZW login; it will not create a second login.
-          {isAnonymousAccount && accountType !== "customer" && " Your Customer login needs a verified email and password before Driver or Fleet Management can be added."}
+        <div className="mb-4 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm text-foreground">
+          <p className="font-semibold">You are already signed in{email ? ` as ${email}` : ""}.</p>
+          {fleetInviteToken ? (
+            <p className="mt-1 text-muted-foreground">
+              This invitation will add the Driver portal to this same MoveZW identity. Your existing Customer or other portal remains available; you do not need a second login. Continue only if this is the invited driver's own account.
+            </p>
+          ) : (
+            <p className="mt-1 text-muted-foreground">
+              Adding {accountType === "fleet_owner" ? "Fleet Management" : accountType === "driver" ? "Driver" : "Customer"} will attach that portal to this same MoveZW identity. Your other account types will remain available.
+            </p>
+          )}
+          {isAnonymousAccount && accountType !== "customer" && (
+            <p className="mt-1 text-muted-foreground">Your Customer login needs a verified email and password before Driver or Fleet Management can be added.</p>
+          )}
+          <Button type="button" variant="outline" size="sm" className="mt-3" onClick={useDifferentAccount} disabled={loading}>
+            Use a different account
+          </Button>
         </div>
       )}
 
