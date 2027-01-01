@@ -133,7 +133,8 @@ Deno.serve(async (req) => {
         if (driver.verification_status !== "approved") return json({ error: "This driver is not currently approved." }, 400);
         const reason = "Approval removed by administrator. The driver is paused until the administrator reviews and approves the account again.";
         const { error } = await db.from("driver_profiles").update({
-          verification_status: "rejected",
+          verification_status: "pending",
+          admin_unapproved_at: new Date().toISOString(),
           verification_note: reason,
         }).eq("id", targetId);
         if (error) throw error;
