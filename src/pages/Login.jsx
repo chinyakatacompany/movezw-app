@@ -36,6 +36,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [customerEmailLogin, setCustomerEmailLogin] = useState(false);
   const [fleetChoiceSelected, setFleetChoiceSelected] = useState(() => ["driver", "fleet_owner"].includes(searchParams.get("role")) || ["driver", "fleet_owner"].includes(localStorage.getItem(LOGIN_ROLE_STORAGE_KEY)));
+  const [fleetMenuOpen, setFleetMenuOpen] = useState(false);
 
   const selectAccountType = (role) => {
     if (!isLoginRole(role)) return;
@@ -174,32 +175,26 @@ export default function Login() {
       }
     >
       <div className="mb-5 space-y-3">
-        <div className="grid grid-cols-2 gap-3">
-          <button type="button" onClick={() => selectAccountType("customer")}
-            aria-pressed={accountType === "customer"}
-            className={cn("relative rounded-xl border-2 p-3 text-left transition-all",
-              accountType === "customer" ? "border-primary bg-primary/5 ring-2 ring-primary/20" : "border-border hover:border-primary/40")}>
-            <ShoppingBag className={cn("w-5 h-5 mb-1.5", accountType === "customer" ? "text-primary" : "text-muted-foreground")} />
-            <p className="text-sm font-semibold">Customer</p>
+        <div className="grid grid-cols-3 gap-2">
+          <button type="button" onClick={() => { selectAccountType("customer"); setFleetMenuOpen(false); setFleetChoiceSelected(true); }} aria-pressed={accountType === "customer"} className={cn("relative rounded-xl border-2 p-3 text-left transition-all", accountType === "customer" ? "border-primary bg-primary/5 ring-2 ring-primary/20" : "border-border hover:border-primary/40")}>
+            <ShoppingBag className={cn("w-5 h-5 mb-1.5", accountType === "customer" ? "text-primary" : "text-muted-foreground")} /><p className="text-sm font-semibold">Customer</p>
             {accountType === "customer" && <Check className="w-4 h-4 text-primary absolute top-2 right-2" />}
           </button>
-          <button type="button" onClick={() => { setAccountType("driver"); setFleetChoiceSelected(false); setError(""); }}
-            aria-pressed={accountType !== "customer"}
-            className={cn("relative rounded-xl border-2 p-3 text-left transition-all",
-              accountType !== "customer" ? "border-primary bg-primary/5 ring-2 ring-primary/20" : "border-border hover:border-primary/40")}>
-            <Truck className={cn("w-5 h-5 mb-1.5", accountType !== "customer" ? "text-primary" : "text-muted-foreground")} />
-            <p className="text-sm font-semibold">Fleet</p>
-            {accountType !== "customer" && <Check className="w-4 h-4 text-primary absolute top-2 right-2" />}
+          <button type="button" onClick={() => { selectAccountType("driver"); setFleetMenuOpen(false); setFleetChoiceSelected(false); }} aria-pressed={accountType === "driver" && !fleetMenuOpen} className={cn("relative rounded-xl border-2 p-3 text-left transition-all", accountType === "driver" && !fleetMenuOpen ? "border-primary bg-primary/5 ring-2 ring-primary/20" : "border-border hover:border-primary/40")}>
+            <Truck className={cn("w-5 h-5 mb-1.5", accountType === "driver" && !fleetMenuOpen ? "text-primary" : "text-muted-foreground")} /><p className="text-sm font-semibold">Driver</p>
+            {accountType === "driver" && !fleetMenuOpen && <Check className="w-4 h-4 text-primary absolute top-2 right-2" />}
+          </button>
+          <button type="button" onClick={() => { setAccountType("fleet_owner"); setFleetMenuOpen(true); setFleetChoiceSelected(false); setError(""); }} aria-pressed={fleetMenuOpen} className={cn("relative rounded-xl border-2 p-3 text-left transition-all", fleetMenuOpen ? "border-primary bg-primary/5 ring-2 ring-primary/20" : "border-border hover:border-primary/40")}>
+            <Building2 className={cn("w-5 h-5 mb-1.5", fleetMenuOpen ? "text-primary" : "text-muted-foreground")} /><p className="text-sm font-semibold">Fleet</p>
+            {fleetMenuOpen && <Check className="w-4 h-4 text-primary absolute top-2 right-2" />}
           </button>
         </div>
-        {accountType !== "customer" && (
+        {fleetMenuOpen && (
           <div className="rounded-xl border border-border bg-muted/30 p-3">
             <p className="mb-2 text-sm font-medium">Choose Fleet account</p>
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => selectAccountType("driver")} aria-pressed={accountType === "driver"}
-                className={cn("rounded-lg border-2 px-3 py-2 text-sm font-semibold", accountType === "driver" ? "border-primary bg-primary/5" : "border-border")}>Driver</button>
-              <button type="button" onClick={() => selectAccountType("fleet_owner")} aria-pressed={accountType === "fleet_owner"}
-                className={cn("rounded-lg border-2 px-3 py-2 text-sm font-semibold", accountType === "fleet_owner" ? "border-primary bg-primary/5" : "border-border")}>Manager</button>
+              <button type="button" onClick={() => { selectAccountType("driver"); setFleetChoiceSelected(true); }} aria-pressed={accountType === "driver" && fleetChoiceSelected} className={cn("rounded-lg border-2 px-3 py-2 text-sm font-semibold", accountType === "driver" && fleetChoiceSelected ? "border-primary bg-primary/5" : "border-border")}>Driver</button>
+              <button type="button" onClick={() => { selectAccountType("fleet_owner"); setFleetChoiceSelected(true); }} aria-pressed={accountType === "fleet_owner" && fleetChoiceSelected} className={cn("rounded-lg border-2 px-3 py-2 text-sm font-semibold", accountType === "fleet_owner" && fleetChoiceSelected ? "border-primary bg-primary/5" : "border-border")}>Manager</button>
             </div>
           </div>
         )}
@@ -221,7 +216,7 @@ export default function Login() {
         </div>
       )}
 
-      {accountType !== "customer" && !fleetChoiceSelected ? (
+      {fleetMenuOpen && !fleetChoiceSelected ? (
         <div className="rounded-lg border border-border bg-muted/30 p-4 text-center text-sm text-muted-foreground">Choose Driver or Manager above to continue to the correct Fleet login.</div>
       ) : accountType === "customer" ? (
         <form onSubmit={customerEmailLogin ? handleDriverSubmit : handleCustomerSubmit} className="space-y-4">
