@@ -227,6 +227,7 @@ export default function BusinessDrivers() {
             <div className="mt-4 grid grid-cols-2 gap-2">
               {selected.national_id_url && <Button size="sm" variant="outline" onClick={() => openDriverDocument(selected.national_id_url)}>View National ID</Button>}
               {selected.driver_licence_url && <Button size="sm" variant="outline" onClick={() => openDriverDocument(selected.driver_licence_url)}>View driver licence</Button>}
+              {selected.defensive_driving_licence_url && <Button size="sm" variant="outline" onClick={() => openDriverDocument(selected.defensive_driving_licence_url)}>View defensive licence</Button>}
               {selected.profile_picture_url && <Button size="sm" variant="outline" onClick={() => openDriverDocument(selected.profile_picture_url)}>View profile photo</Button>}
             </div>
             <Button variant="outline" className="mt-5 w-full border-[#1e2f5e] text-[#1e2f5e] hover:bg-blue-50" disabled={!selected.vehicle_id}
