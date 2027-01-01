@@ -96,7 +96,7 @@ export default function RoleGuard({ allow, children, requireActiveBusiness = fal
   if (allow.includes("customer") && isCustomer && !isDriver && user.role !== "admin") return children;
 
   if (user.role === "admin") return <Navigate to="/admin" replace />;
-  if (isDriver) return <Navigate to="/driver" replace />;
+  if (user.role === "driver" && accountRoles.includes("driver")) return <Navigate to="/driver" replace />;
   if (signupRole === "driver") return <Navigate to="/driver/onboarding" replace />;
   return <Navigate to="/customer" replace />;
 }
