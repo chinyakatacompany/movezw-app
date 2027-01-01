@@ -88,7 +88,7 @@ export default function BusinessDrivers() {
   const openDriverDocument = async (path) => {
     if (!path) return;
     try {
-      const url = /^https?:\\/\\//.test(path) ? path : await getVerificationDocSignedUrl(path);
+      const url = path.startsWith("http://") || path.startsWith("https://") ? path : await getVerificationDocSignedUrl(path);
       window.open(url, "_blank", "noopener,noreferrer");
     } catch (openError) {
       toast({ title: "Could not open driver document", description: openError.message, variant: "destructive" });
