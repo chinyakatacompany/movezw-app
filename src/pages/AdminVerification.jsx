@@ -209,9 +209,10 @@ export default function AdminVerification() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 mt-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
                 {p.national_id_url && <DocLink label="National ID" url={p.national_id_url} />}
                 {p.driver_licence_url && <DocLink label="Licence" url={p.driver_licence_url} />}
+                {p.profile_picture_url && <DocLink label="Profile photo" url={p.profile_picture_url} />}
                 {p.vehicle_registration_url && <DocLink label="Registration" url={p.vehicle_registration_url} />}
               </div>
 
