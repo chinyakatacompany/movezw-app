@@ -79,6 +79,7 @@ begin
       or new.fleet_manager_reviewed_by is not null
       or new.fleet_manager_reviewed_at is not null
       or new.fleet_manager_review_note is not null
+      or new.admin_unapproved_at is not null
     ) then
       raise exception 'Only the owning fleet manager can submit a fleet driver approval decision.'
         using errcode = '42501';
@@ -87,6 +88,7 @@ begin
       or new.fleet_manager_reviewed_by is distinct from old.fleet_manager_reviewed_by
       or new.fleet_manager_reviewed_at is distinct from old.fleet_manager_reviewed_at
       or new.fleet_manager_review_note is distinct from old.fleet_manager_review_note
+      or new.admin_unapproved_at is distinct from old.admin_unapproved_at
     ) then
       raise exception 'Only the owning fleet manager can submit a fleet driver approval decision.'
         using errcode = '42501';
