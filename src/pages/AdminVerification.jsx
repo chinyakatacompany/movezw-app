@@ -198,7 +198,7 @@ export default function AdminVerification() {
                       p.verification_status === "rejected" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700"
                     )}>{p.verification_status}</span>
                   </div>
-                  {p.fleet_manager_approval_status === "approved" && <p className="mt-1 text-xs font-semibold text-blue-700">Fleet manager approved · Awaiting final MoveZW confirmation</p>}
+                  {p.fleet_manager_approval_status === "approved" && p.verification_status === "pending" && <p className="mt-1 text-xs font-semibold text-blue-700">Fleet manager approved · Awaiting final MoveZW confirmation</p>}
                   <p className="text-xs text-muted-foreground">
                     {[p.vehicle_name, p.vehicle_type].filter(Boolean).join(" ")}{p.license_plate ? ` (${p.license_plate})` : ""} · {p.location_area || "Zimbabwe"} · {p.phone}
                   </p>
