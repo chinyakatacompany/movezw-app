@@ -196,7 +196,7 @@ export default function BusinessDrivers() {
       </div>
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(290px,0.8fr)]">
         <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
-          {filtered.length ? filtered.map((d) => <button key={d.roster_id} type="button" onClick={() => setSelectedId(d.roster_id)} aria-pressed={selected?.roster_id === d.roster_id}
+          {filtered.length ? filtered.map((d) => <button key={d.roster_id} type="button" onClick={() => { setSelectedId(d.roster_id); if (d.application_status === "awaiting_fleet_approval") window.setTimeout(() => document.getElementById("driver-review-documents")?.scrollIntoView({ behavior: "smooth", block: "center" }), 80); }} aria-pressed={selected?.roster_id === d.roster_id}
             className={`rounded-2xl border bg-white p-4 text-left shadow-sm transition hover:border-[#2363d8] ${selected?.roster_id === d.roster_id ? "border-[#2363d8] ring-1 ring-[#2363d8]/20" : "border-slate-200"}`}>
             <div className="flex items-center gap-3"><DriverAvatar driver={d} size="h-12 w-12" /><div className="min-w-0"><p className="truncate font-semibold text-[#1e2f5e]">{d.full_name}</p><p className="text-xs text-slate-500">{d.application_status === "awaiting_fleet_approval" ? "Awaiting your approval" : d.application_status === "active_awaiting_admin_review" ? "Active · Awaiting Admin review" : d.application_status === "rejected_by_fleet" ? "Rejected by your fleet" : d.application_status === "unapproved_by_admin" ? "Unapproved by MoveZW Admin" : d.application_status === "rejected_by_admin" ? "Rejected by MoveZW Admin" : d.application_status === "registration_pending" ? "Registration submitted" : d.application_status === "approved" ? "Approved driver" : "Invitation sent"}</p></div></div>
             <div className="mt-3 space-y-2 border-t border-slate-100 pt-3 text-xs text-slate-600">
@@ -224,11 +224,14 @@ export default function BusinessDrivers() {
               {selected.completed_jobs != null && <p className="text-xs text-slate-500">{selected.completed_jobs} completed MoveZW jobs{selected.rating_avg != null ? ` · Rating ${Number(selected.rating_avg).toFixed(1)}` : ""}</p>}
             </div>
             {selected.license_class && <p className="mt-2 text-xs text-slate-500">Licence class: <span className="font-semibold text-slate-700">{selected.license_class}</span></p>}
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              {selected.national_id_url && <Button size="sm" variant="outline" onClick={() => openDriverDocument(selected.national_id_url)}>View National ID</Button>}
-              {selected.driver_licence_url && <Button size="sm" variant="outline" onClick={() => openDriverDocument(selected.driver_licence_url)}>View driver licence</Button>}
-              {selected.defensive_driving_licence_url && <Button size="sm" variant="outline" onClick={() => openDriverDocument(selected.defensive_driving_licence_url)}>View defensive licence</Button>}
-              {selected.profile_picture_url && <Button size="sm" variant="outline" onClick={() => openDriverDocument(selected.profile_picture_url)}>View profile photo</Button>}
+            <div id="driver-review-documents" className="mt-4 scroll-mt-24 space-y-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Driver verification documents</h3>
+              <div className="grid grid-cols-2 gap-2">
+                {selected.national_id_url ? <Button size="sm" variant="outline" onClick={() => openDriverDocument(selected.national_id_url)}>View National ID</Button> : <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">National ID not uploaded</p>}
+                {selected.driver_licence_url ? <Button size="sm" variant="outline" onClick={() => openDriverDocument(selected.driver_licence_url)}>View driver licence</Button> : <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">Driver licence not uploaded</p>}
+                {selected.profile_picture_url ? <Button size="sm" variant="outline" onClick={() => openDriverDocument(selected.profile_picture_url)}>View profile photo</Button> : <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">Profile photo not uploaded</p>}
+                {selected.defensive_driving_licence_url && <Button size="sm" variant="outline" onClick={() => openDriverDocument(selected.defensive_driving_licence_url)}>View defensive licence (optional)</Button>}
+              </div>
             </div>
             <Button variant="outline" className="mt-5 w-full border-[#1e2f5e] text-[#1e2f5e] hover:bg-blue-50" disabled={!selected.vehicle_id}
               onClick={() => navigate(`/business/tracking?vehicle=${selected.vehicle_id}`)}>Track assigned vehicle <ArrowRight className="ml-2 h-4 w-4" /></Button>

@@ -24,11 +24,12 @@ async function uploadDocument(file, userId) {
 // National ID, driver's licence, vehicle registration — real ID documents,
 // so these go to the private verification-docs bucket (see lib/documents.js)
 // rather than the public bucket the profile picture below still uses.
-function DocField({ label, value, onChange, required }) {
+function DocField({ label, value, onChange, required, onUploadStateChange }) {
   const [uploading, setUploading] = useState(false);
   const handle = async (file) => {
     if (!file) return;
     setUploading(true);
+    onUploadStateChange?.(true);
     try {
       const path = await uploadVerificationDocument(file);
       onChange(path);
@@ -36,6 +37,7 @@ function DocField({ label, value, onChange, required }) {
       toast({ title: "Upload failed", description: e.message, variant: "destructive" });
     } finally {
       setUploading(false);
+      onUploadStateChange?.(false);
     }
   };
   return (
@@ -87,6 +89,8 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
   });
   const [loading, setLoading] = useState(!!existing === false && !prefill);
   const [saving, setSaving] = useState(false);
+  const [uploadingCount, setUploadingCount] = useState(0);
+  const trackUpload = (active) => setUploadingCount((count) => Math.max(0, count + (active ? 1 : -1)));
 
   useEffect(() => {
     if (existing) {
@@ -114,12 +118,24 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!fleetInviteMode && (!form.vehicle_name || !form.license_plate)) {
-      toast({ title: "Vehicle make/model and licence plate are required", variant: "destructive" });
+    if (uploadingCount > 0) {
+      toast({ title: "Please wait for uploads to finish", description: "All selected documents and photos must finish uploading before you submit.", variant: "destructive" });
       return;
     }
-    if (!docsOptional && (!form.national_id_url || !form.driver_licence_url || (fleetInviteMode && (!form.license_class.trim() || !form.profile_picture_url)) || (!fleetInviteMode && (!form.vehicle_registration_url || !form.profile_picture_url)))) {
-      toast({ title: fleetInviteMode ? "National ID, driver's licence, licence class and profile picture are required" : "National ID, driver's licence, vehicle registration and profile picture are required", variant: "destructive" });
+    if (!form.full_name.trim() || !form.phone.trim() || (fleetInviteMode && !email?.trim())) {
+      toast({ title: "Complete your personal information", description: "Full name, phone number and the invited email address are required.", variant: "destructive" });
+      return;
+    }
+    if (fleetInviteMode && !form.license_class.trim()) {
+      toast({ title: "Licence class is required", description: "Enter the class shown on your driver's licence.", variant: "destructive" });
+      return;
+    }
+    if (!fleetInviteMode && (!form.vehicle_name.trim() || !form.license_plate.trim() || !form.capacity_tonnes)) {
+      toast({ title: "Complete your vehicle information", description: "Vehicle type, rated capacity, make/model and licence plate are required.", variant: "destructive" });
+      return;
+    }
+    if (!docsOptional && (!form.national_id_url || !form.driver_licence_url || !form.profile_picture_url || (!fleetInviteMode && !form.vehicle_registration_url))) {
+      toast({ title: fleetInviteMode ? "National ID, driver's licence and profile picture are required" : "National ID, driver's licence, vehicle registration and profile picture are required", description: "Upload every required item before submitting your application.", variant: "destructive" });
       return;
     }
     setSaving(true);
@@ -196,12 +212,14 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
             </div>
             <input type="file" accept="image/*" capture="user" className="hidden" onChange={async (e) => {
               const f = e.target.files?.[0]; if (!f) return;
+              trackUpload(true);
               try {
                 const url = await uploadDocument(f, userId);
                 set("profile_picture_url", url);
               } catch (err) {
                 toast({ title: "Profile photo upload failed", description: err.message, variant: "destructive" });
               } finally {
+                trackUpload(false);
                 e.target.value = "";
               }
             }} />
@@ -265,13 +283,13 @@ export default function DriverProfileForm({ userId, prefill, existing, autoAppro
             Admin-assisted onboarding may record a pending application, but identity documents are still required before verification.
           </p>
         )}
-        <DocField label="National ID" value={form.national_id_url} onChange={(v) => set("national_id_url", v)} required={!docsOptional} />
-        <DocField label="Driver's Licence" value={form.driver_licence_url} onChange={(v) => set("driver_licence_url", v)} required={!docsOptional} />
-        {!fleetInviteMode && <DocField label="Vehicle Registration" value={form.vehicle_registration_url} onChange={(v) => set("vehicle_registration_url", v)} required={!docsOptional} />}
-        {fleetInviteMode && <DocField label="Defensive Driving Certificate (optional)" value={form.defensive_driving_licence_url} onChange={(v) => set("defensive_driving_licence_url", v)} required={false} />}
+        <DocField label="National ID" value={form.national_id_url} onChange={(v) => set("national_id_url", v)} required={!docsOptional} onUploadStateChange={trackUpload} />
+        <DocField label="Driver's Licence" value={form.driver_licence_url} onChange={(v) => set("driver_licence_url", v)} required={!docsOptional} onUploadStateChange={trackUpload} />
+        {!fleetInviteMode && <DocField label="Vehicle Registration" value={form.vehicle_registration_url} onChange={(v) => set("vehicle_registration_url", v)} required={!docsOptional} onUploadStateChange={trackUpload} />}
+        {fleetInviteMode && <DocField label="Defensive Driving Certificate (optional)" value={form.defensive_driving_licence_url} onChange={(v) => set("defensive_driving_licence_url", v)} required={false} onUploadStateChange={trackUpload} />}
       </div>
 
-      <Button type="submit" className="w-full h-12 text-base font-semibold" disabled={saving}>
+      <Button type="submit" className="w-full h-12 text-base font-semibold" disabled={saving || uploadingCount > 0}>
         {saving ? <><Loader2 className="w-5 h-5 mr-2 animate-spin" />Saving...</> : (submitLabel || (existing ? "Save changes" : "Submit application"))}
       </Button>
     </form>
