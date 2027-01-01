@@ -24,6 +24,8 @@ export default function AdminVerification() {
   const load = () => {
     let query = supabase.from("driver_profiles").select("*").order("created_at", { ascending: false }).limit(50);
     if (filter !== "all") query = query.eq("verification_status", filter);
+    // Fleet-invited drivers only reach the Admin queue after their own fleet manager approves them.
+    query = query.or("fleet_manager_approval_status.is.null,fleet_manager_approval_status.eq.approved");
     query.then(({ data, error }) => {
       if (error) console.error("Failed to load driver profiles:", error);
       setProfiles(data || []);
@@ -53,8 +55,10 @@ export default function AdminVerification() {
     return () => clearInterval(timer);
   }, []);
 
-  const documentFields = ["national_id_url", "driver_licence_url", "vehicle_registration_url"];
-  const documentsPresent = (profile) => documentFields.every((field) => Boolean(profile?.[field]));
+  const documentFieldsFor = (profile) => profile?.fleet_manager_approval_status
+    ? ["national_id_url", "driver_licence_url", "profile_picture_url"]
+    : ["national_id_url", "driver_licence_url", "vehicle_registration_url"];
+  const documentsPresent = (profile) => documentFieldsFor(profile).every((field) => Boolean(profile?.[field]));
   const closeReview = () => { setSelected(null); setNote(""); setReviewed(false); };
   const reviewAgain = async (profile) => {
     setActing(profile.id);
@@ -85,7 +89,7 @@ export default function AdminVerification() {
           : "Please re-upload clear documents."),
       }).eq("id", profile.id).eq("verification_status", profile.verification_status);
       // Approve only the document versions the admin actually reviewed.
-      if (reapproving) documentFields.forEach((field) => { update = update.eq(field, profile[field]); });
+      if (reapproving) documentFieldsFor(profile).forEach((field) => { update = update.eq(field, profile[field]); });
       const { data, error } = await update.select("id,verification_status").maybeSingle();
       if (error) throw error;
       if (!data) throw new Error("Driver status or documents changed. Reopen the review before approving.");
@@ -124,7 +128,7 @@ export default function AdminVerification() {
   return (
     <div className="p-4 sm:p-6 max-w-5xl mx-auto">
       <h1 className="text-2xl font-bold tracking-tight mb-1">Driver verification</h1>
-      <p className="text-sm text-muted-foreground mb-5">Review submitted documents and approve drivers.</p>
+      <p className="text-sm text-muted-foreground mb-5">Review submitted documents and give final confirmation. Fleet-invited drivers appear here only after their own fleet manager approves them.</p>
 
       {noProfileDrivers && noProfileDrivers.length > 0 && (
         <div className="mb-6 bg-amber-50 border border-amber-200 rounded-2xl p-4">
@@ -191,6 +195,7 @@ export default function AdminVerification() {
                       p.verification_status === "rejected" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700"
                     )}>{p.verification_status}</span>
                   </div>
+                  {p.fleet_manager_approval_status === "approved" && <p className="mt-1 text-xs font-semibold text-blue-700">Fleet manager approved · Awaiting final MoveZW confirmation</p>}
                   <p className="text-xs text-muted-foreground">
                     {[p.vehicle_name, p.vehicle_type].filter(Boolean).join(" ")}{p.license_plate ? ` (${p.license_plate})` : ""} · {p.location_area || "Zimbabwe"} · {p.phone}
                   </p>
@@ -262,7 +267,7 @@ export default function AdminVerification() {
             {selected?.driver_licence_url && <DocLink label="Licence" url={selected.driver_licence_url} />}
             {selected?.vehicle_registration_url && <DocLink label="Registration" url={selected.vehicle_registration_url} />}
           </div>
-          {!documentsPresent(selected) && <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">All three documents are required before reapproval. <Link className="font-semibold underline" to={`/admin/verification/${selected?.user_id}/onboard`}>Upload or replace documents</Link></div>}
+          {!documentsPresent(selected) && <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">The required identity documents are needed before reapproval. <Link className="font-semibold underline" to={`/admin/verification/${selected?.user_id}/onboard`}>Upload or replace documents</Link></div>}
           <label className="space-y-2 text-sm font-medium">Review note (optional)
             <textarea className="block min-h-20 w-full rounded-xl border bg-background p-3 font-normal" maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} disabled={Boolean(acting)} placeholder="Summarize the document review" />
           </label>
