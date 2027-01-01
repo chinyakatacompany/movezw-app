@@ -1,8 +1,8 @@
 begin;
 
 -- Fleet managers may remove only invitations that have not been accepted.
--- This never deletes a driver's auth user, profile, linked roster entry,
--- vehicle, offers, jobs, or delivery history.
+-- This never deletes a driver's auth user, profile, vehicle, offers, jobs,
+-- or delivery history.
 create or replace function public.fleet_manager_delete_driver_invitation(
   p_roster_id uuid
 )
@@ -15,7 +15,16 @@ declare
   v_uid uuid := auth.uid();
   v_deleted_id uuid;
 begin
-  if v_uid is null or public.is_admin() then
+  -- Require a real authenticated fleet-owner membership, not merely a
+  -- matching profile or a client-supplied role.
+  if v_uid is null
+     or public.is_admin()
+     or not exists (
+       select 1
+         from public.account_memberships am
+        where am.user_id = v_uid
+          and am.role = 'fleet_owner'
+     ) then
     raise exception 'A signed-in fleet manager account is required.'
       using errcode = '42501';
   end if;
@@ -35,15 +44,14 @@ begin
        select 1
          from public.fleet_vehicles v
         where v.assigned_driver_id = r.id
-     )
-  returning r.id into v_deleted_id;
+     );
 
-  if v_deleted_id is null then
+  if not found then
     raise exception 'Only an unaccepted invitation in your active fleet can be deleted. Registered or linked drivers cannot be deleted here.'
       using errcode = '42501';
   end if;
 
-  return jsonb_build_object('ok', true, 'deleted_roster_id', v_deleted_id);
+  return jsonb_build_object('ok', true, 'deleted_roster_id', p_roster_id);
 end;
 $function$;
 
