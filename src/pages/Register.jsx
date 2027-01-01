@@ -438,6 +438,18 @@ export default function Register() {
       {localPreview && <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Local preview only. Account creation is disabled; no data will be saved.</div>}
 
       <form onSubmit={handleSubmit} className="space-y-4">
+        {fleetInviteToken && (
+          <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 text-sm">
+            <p className="font-medium">Already have a MoveZW account?</p>
+            <p className="mt-1 text-muted-foreground">Sign in to your own account to accept this invitation. Your existing account will be used; no duplicate login will be created.</p>
+            <Link
+              to={"/login?role=driver&fleet_invite=" + encodeURIComponent(fleetInviteToken)}
+              className="mt-2 inline-block font-semibold text-primary hover:underline"
+            >
+              Sign in with my existing account
+            </Link>
+          </div>
+        )}
         <div className="space-y-2">
           <Label htmlFor="name">Full name</Label>
           <Input id="name" placeholder="Tendai Moyo" value={fullName} onChange={(e) => setFullName(e.target.value)} className="h-12" required />
