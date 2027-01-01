@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, CheckCircle2, Mail, MapPin, Phone, Plus, Search, Truck, UserRound, Users, X } from "lucide-react";
+import { ArrowRight, CheckCircle2, Mail, MapPin, Phone, Plus, Search, Trash2, Truck, UserRound, Users, X } from "lucide-react";
 import { supabase } from "@/api/supabaseClient";
 import { useAuth } from "@/lib/AuthContext";
 import PageHeader from "@/components/shared/PageHeader";
@@ -38,6 +38,7 @@ export default function BusinessDrivers() {
   const [inviteUrl, setInviteUrl] = useState("");
   const [saving, setSaving] = useState(false);
   const [reviewingDriverId, setReviewingDriverId] = useState(null);
+  const [deletingInvitationId, setDeletingInvitationId] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true); setError(false);
@@ -92,6 +93,27 @@ export default function BusinessDrivers() {
       window.open(url, "_blank", "noopener,noreferrer");
     } catch (openError) {
       toast({ title: "Could not open driver document", description: openError.message, variant: "destructive" });
+    }
+  };
+
+  const deleteInvitation = async (driver) => {
+    if (!driver?.roster_id || deletingInvitationId) return;
+    const confirmed = window.confirm(\`Delete the invitation for \${driver.full_name || driver.invite_email || "this driver"}? This only removes an invitation that has not been accepted. It does not delete a MoveZW account.\`);
+    if (!confirmed) return;
+    setDeletingInvitationId(driver.roster_id);
+    try {
+      const { data, error: deleteError } = await supabase.rpc("fleet_manager_delete_driver_invitation", {
+        p_roster_id: driver.roster_id,
+      });
+      if (deleteError) throw deleteError;
+      if (!data?.ok) throw new Error(data?.message || "The invitation could not be deleted.");
+      toast({ title: "Driver invitation deleted", description: "The unused invitation has been removed from your fleet." });
+      setSelectedId((current) => current === driver.roster_id ? null : current);
+      await load();
+    } catch (deleteError) {
+      toast({ title: "Could not delete invitation", description: deleteError.message, variant: "destructive" });
+    } finally {
+      setDeletingInvitationId(null);
     }
   };
 
@@ -249,6 +271,12 @@ export default function BusinessDrivers() {
             )}
             {selected.application_status === "active_awaiting_admin_review" && <p className="mt-4 rounded-xl bg-blue-50 p-3 text-xs font-medium text-blue-800">You approved this driver and the fleet membership is active. MoveZW Admin may review the documents and can unapprove the driver if necessary.</p>}
             {selected.application_status === "invitation_sent" && selected.invite_email && <Button variant="outline" className="mt-2 w-full border-[#2363d8] text-[#2363d8]" onClick={() => resendInvitation(selected)}>Resend driver invitation email</Button>}
+            {!selected.linked_user_id && !selected.invited_user_id && !selected.invite_accepted_at
+              && ["invitation_sent", "invitation_created"].includes(selected.application_status)
+              && <Button variant="destructive" className="mt-2 w-full" disabled={deletingInvitationId === selected.roster_id}
+                onClick={() => deleteInvitation(selected)}>
+                <Trash2 className="mr-2 h-4 w-4" />{deletingInvitationId === selected.roster_id ? "Deleting invitation…" : "Delete invitation"}
+              </Button>}
           </> : <div className="py-10 text-center text-sm text-slate-500"><UserRound className="mx-auto mb-2 h-7 w-7" />Select a driver to view their details.</div>}
         </aside>
       </div>
