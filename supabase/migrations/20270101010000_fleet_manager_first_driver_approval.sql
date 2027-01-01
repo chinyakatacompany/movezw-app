@@ -138,6 +138,7 @@ declare
   v_national_id text;
   v_driver_licence text;
   v_profile_photo text;
+  v_license_class text;
 begin
   if v_uid is null or public.is_admin() then
     raise exception 'A signed-in fleet manager account is required.' using errcode = '42501';
@@ -161,8 +162,8 @@ begin
   end if;
 
   select d.id, d.verification_status::text, d.national_id_url,
-         d.driver_licence_url, d.profile_picture_url
-    into v_profile_id, v_status, v_national_id, v_driver_licence, v_profile_photo
+         d.driver_licence_url, d.profile_picture_url, d.license_class
+    into v_profile_id, v_status, v_national_id, v_driver_licence, v_profile_photo, v_license_class
     from public.driver_profiles d
    where d.user_id = v_user_id
    order by d.created_at desc
@@ -177,6 +178,7 @@ begin
     nullif(trim(v_national_id), '') is null
     or nullif(trim(v_driver_licence), '') is null
     or nullif(trim(v_profile_photo), '') is null
+    or nullif(trim(v_license_class), '') is null
   ) then
     raise exception 'The driver must submit a National ID, driver''s licence and profile picture before approval.' using errcode = '22023';
   end if;
