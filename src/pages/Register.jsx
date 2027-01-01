@@ -148,6 +148,7 @@ export default function Register() {
       if (fleetInviteToken) {
         const { error: inviteValidationError } = await supabase.rpc("validate_fleet_driver_invitation", {
           p_token: fleetInviteToken,
+          p_phone: phone,
         });
         if (inviteValidationError) {
           setLoading(false);
