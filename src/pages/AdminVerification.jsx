@@ -38,14 +38,17 @@ export default function AdminVerification() {
   // driver waiting on documents. Diffed client-side rather than a SQL NOT
   // EXISTS since both tables are small at this app's scale.
   const loadNoProfile = async () => {
-    const [{ data: driverAccounts, error: accErr }, { data: withProfile, error: dpErr }] = await Promise.all([
+    const [{ data: driverAccounts, error: accErr }, { data: withProfile, error: dpErr }, { data: fleetInvites, error: inviteErr }] = await Promise.all([
       supabase.rpc("admin_user_directory"),
       supabase.from("driver_profiles").select("user_id"),
+      supabase.from("fleet_driver_roster").select("invited_user_id").not("invited_user_id", "is", null),
     ]);
     if (accErr) console.error("Failed to load driver accounts:", accErr);
     if (dpErr) console.error("Failed to load driver profiles:", dpErr);
+    if (inviteErr) console.error("Failed to load fleet driver invitations:", inviteErr);
     const withProfileIds = new Set((withProfile || []).map((p) => p.user_id));
-    setNoProfileDrivers((driverAccounts || []).filter((d) => d.role === "driver" && !withProfileIds.has(d.id)));
+    const fleetInviteIds = new Set((fleetInvites || []).map((r) => r.invited_user_id).filter(Boolean));
+    setNoProfileDrivers((driverAccounts || []).filter((d) => d.role === "driver" && !withProfileIds.has(d.id) && !fleetInviteIds.has(d.id)));
   };
 
   useEffect(() => { load();   }, [filter]);
