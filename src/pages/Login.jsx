@@ -105,7 +105,7 @@ export default function Login() {
           return;
         }
 
-        const invitePhone = phone.trim() || existingProfile.phone || "";
+        const invitePhone = existingProfile.phone || phone.trim();
         const { error: inviteValidationError } = await supabase.rpc("validate_fleet_driver_invitation", {
           p_token: fleetInviteToken,
           p_phone: invitePhone,
@@ -385,9 +385,8 @@ export default function Login() {
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   className="h-12"
-                  required
                 />
-                <p className="text-xs text-muted-foreground">Use the number supplied to your fleet manager. It will be checked against the invitation.</p>
+                <p className="text-xs text-muted-foreground">If your MoveZW profile already has a phone number, that saved number is checked. Otherwise enter the number supplied to your fleet manager.</p>
               </div>
               <label className="flex items-start gap-2.5 text-sm cursor-pointer select-none">
                 <input
