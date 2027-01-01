@@ -24,6 +24,17 @@ begin
 end;
 $$;
 
+-- Existing invited fleet applicants are moved into the first-stage queue.
+update public.driver_profiles d
+   set fleet_manager_approval_status = 'pending'
+ where d.verification_status::text = 'pending'
+   and exists (
+     select 1 from public.fleet_driver_roster r
+     where r.invited_user_id = d.user_id
+       and r.status = 'invited'
+       and r.linked_user_id is null
+   );
+
 create index if not exists driver_profiles_fleet_manager_review_idx
   on public.driver_profiles(fleet_manager_approval_status, created_at desc)
   where fleet_manager_approval_status is not null;
@@ -302,7 +313,10 @@ returns table(
   invited_user_id uuid,
   application_status text,
   invite_accepted_at timestamptz,
-  fleet_manager_approval_status text
+  fleet_manager_approval_status text,
+  national_id_url text,
+  driver_licence_url text,
+  license_class text
 )
 language plpgsql
 stable
@@ -340,13 +354,17 @@ begin
            else 'invitation_created'
          end,
          r.invite_accepted_at,
-         dp.fleet_manager_approval_status
+         dp.fleet_manager_approval_status,
+         dp.national_id_url,
+         dp.driver_licence_url,
+         dp.license_class
     from public.fleet_driver_roster r
     left join public.profiles p on p.id = coalesce(r.linked_user_id, r.invited_user_id)
     left join lateral (
       select d.user_id as profile_user_id, d.full_name, d.phone, d.profile_picture_url,
              d.verification_status, d.availability_status, d.completed_jobs, d.rating_avg,
-             d.fleet_manager_approval_status
+             d.fleet_manager_approval_status, d.national_id_url,
+             d.driver_licence_url, d.license_class
         from public.driver_profiles d
        where d.user_id = coalesce(r.linked_user_id, r.invited_user_id)
        order by d.created_at desc limit 1
