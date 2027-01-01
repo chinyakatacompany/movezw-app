@@ -7,7 +7,8 @@ alter table public.driver_profiles
   add column if not exists fleet_manager_approval_status text,
   add column if not exists fleet_manager_reviewed_by uuid references auth.users(id) on delete set null,
   add column if not exists fleet_manager_reviewed_at timestamptz,
-  add column if not exists fleet_manager_review_note text;
+  add column if not exists fleet_manager_review_note text,
+  add column if not exists admin_unapproved_at timestamptz;
 
 do $$
 begin
@@ -364,7 +365,8 @@ returns table(
   national_id_url text,
   driver_licence_url text,
   license_class text,
-  defensive_driving_licence_url text
+  defensive_driving_licence_url text,
+  admin_unapproved_at timestamptz
 )
 language plpgsql
 stable
@@ -394,6 +396,7 @@ begin
          case
            when r.invited_user_id is not null and dp.profile_user_id is null then 'registration_pending'
            when dp.fleet_manager_approval_status = 'rejected' then 'rejected_by_fleet'
+           when dp.admin_unapproved_at is not null then 'unapproved_by_admin'
            when dp.fleet_manager_approval_status = 'approved' and dp.verification_status::text = 'pending' then 'active_awaiting_admin_review'
            when dp.fleet_manager_approval_status = 'pending' and dp.profile_user_id is not null then 'awaiting_fleet_approval'
            when dp.verification_status::text = 'rejected' then 'rejected_by_admin'
@@ -406,7 +409,8 @@ begin
          dp.national_id_url,
          dp.driver_licence_url,
          dp.license_class,
-         dp.defensive_driving_licence_url
+         dp.defensive_driving_licence_url,
+         dp.admin_unapproved_at
     from public.fleet_driver_roster r
     left join public.profiles p on p.id = coalesce(r.linked_user_id, r.invited_user_id)
     left join lateral (
@@ -414,7 +418,7 @@ begin
              d.verification_status, d.availability_status, d.completed_jobs, d.rating_avg,
              d.fleet_manager_approval_status, d.national_id_url,
              d.driver_licence_url, d.license_class,
-             d.defensive_driving_licence_url
+             d.defensive_driving_licence_url, d.admin_unapproved_at
         from public.driver_profiles d
        where d.user_id = coalesce(r.linked_user_id, r.invited_user_id)
        order by d.created_at desc limit 1
@@ -472,8 +476,8 @@ begin
    where r.business_id = v_business_id
      and r.status = 'active'
      and (
-       (d.fleet_manager_approval_status = 'approved' and d.verification_status::text <> 'rejected')
-       or (d.fleet_manager_approval_status is null and d.verification_status::text = 'approved')
+       (d.fleet_manager_approval_status = 'approved' and d.verification_status::text <> 'rejected' and d.admin_unapproved_at is null)
+       or (d.fleet_manager_approval_status is null and d.verification_status::text = 'approved' and d.admin_unapproved_at is null)
      )
      and d.availability_status::text = 'online'
      and not coalesce(p.is_suspended, false)
@@ -519,8 +523,8 @@ begin
     from public.driver_profiles
    where user_id = v_roster.linked_user_id
      and (
-       (fleet_manager_approval_status = 'approved' and verification_status::text <> 'rejected')
-       or (fleet_manager_approval_status is null and verification_status::text = 'approved')
+       (fleet_manager_approval_status = 'approved' and verification_status::text <> 'rejected' and admin_unapproved_at is null)
+       or (fleet_manager_approval_status is null and verification_status::text = 'approved' and admin_unapproved_at is null)
      )
      and availability_status::text = 'online'
    order by created_at desc limit 1;
