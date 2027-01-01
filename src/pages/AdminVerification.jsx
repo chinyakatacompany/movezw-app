@@ -87,6 +87,7 @@ export default function AdminVerification() {
     try {
       let update = supabase.from("driver_profiles").update({
         verification_status: decision,
+        admin_unapproved_at: decision === "approved" ? null : profile.admin_unapproved_at,
         verification_note: (reapproving ? note.trim() : "") || (decision === "approved"
           ? reapproving ? "Documents reviewed again and approved." : "Documents verified."
           : "Please re-upload clear documents."),
