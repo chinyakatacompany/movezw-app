@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { VEHICLE_TYPES } from "@/lib/movezw";
 import { toast } from "@/components/ui/use-toast";
+import { getVerificationDocSignedUrl } from "@/lib/documents";
 
 const FILTERS = [{ id: "all", label: "All drivers" }, { id: "active", label: "Linked" }, { id: "invited", label: "Invited" }, { id: "inactive", label: "Inactive" }];
 const initials = (name = "") => name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "D";
@@ -81,6 +82,16 @@ export default function BusinessDrivers() {
       await load();
     } catch (inviteError) {
       toast({ title: "Invitation email was not sent", description: inviteError.message, variant: "destructive" });
+    }
+  };
+
+  const openDriverDocument = async (path) => {
+    if (!path) return;
+    try {
+      const url = /^https?:\\/\\//.test(path) ? path : await getVerificationDocSignedUrl(path);
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (openError) {
+      toast({ title: "Could not open driver document", description: openError.message, variant: "destructive" });
     }
   };
 
@@ -212,6 +223,12 @@ export default function BusinessDrivers() {
               <p className="flex gap-3"><CheckCircle2 className="h-4 w-4 text-[#2363d8]" />{selected.verification_status === "approved" ? "MoveZW driver profile verified" : "Driver verification not yet approved"}</p>
               {selected.completed_jobs != null && <p className="text-xs text-slate-500">{selected.completed_jobs} completed MoveZW jobs{selected.rating_avg != null ? ` · Rating ${Number(selected.rating_avg).toFixed(1)}` : ""}</p>}
             </div>
+            {selected.license_class && <p className="mt-2 text-xs text-slate-500">Licence class: <span className="font-semibold text-slate-700">{selected.license_class}</span></p>}
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              {selected.national_id_url && <Button size="sm" variant="outline" onClick={() => openDriverDocument(selected.national_id_url)}>View National ID</Button>}
+              {selected.driver_licence_url && <Button size="sm" variant="outline" onClick={() => openDriverDocument(selected.driver_licence_url)}>View driver licence</Button>}
+              {selected.profile_picture_url && <Button size="sm" variant="outline" onClick={() => openDriverDocument(selected.profile_picture_url)}>View profile photo</Button>}
+            </div>
             <Button variant="outline" className="mt-5 w-full border-[#1e2f5e] text-[#1e2f5e] hover:bg-blue-50" disabled={!selected.vehicle_id}
               onClick={() => navigate(`/business/tracking?vehicle=${selected.vehicle_id}`)}>Track assigned vehicle <ArrowRight className="ml-2 h-4 w-4" /></Button>
             {selected.application_status === "awaiting_fleet_approval" && (
@@ -235,7 +252,7 @@ export default function BusinessDrivers() {
     {showAdd && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) { setShowAdd(false); setInviteUrl(""); } }}>
       <section role="dialog" aria-modal="true" aria-labelledby="add-fleet-driver" className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
         <div className="mb-4 flex items-center justify-between"><h2 id="add-fleet-driver" className="font-semibold text-[#1e2f5e]">Register New Driver</h2><button type="button" onClick={() => { setShowAdd(false); setInviteUrl(""); }} aria-label="Close" className="rounded-md p-1 hover:bg-slate-100"><X className="h-4 w-4" /></button></div>
-        <p className="mb-4 text-sm text-slate-600">Create a secure invitation for this fleet. The driver enters their own name, surname, phone, email and identity documents during registration.</p>
+        <p className="mb-4 text-sm text-slate-600">Create a secure invitation for this fleet. The driver enters their own details and uploads their National ID, driver’s licence, licence class and profile photo. You review the application first; MoveZW Admin gives final confirmation.</p>
         <div className="mb-4 grid grid-cols-3 gap-2">
           {[
             ["whatsapp", "WhatsApp"],
@@ -252,7 +269,7 @@ export default function BusinessDrivers() {
           <Button type="button" variant="outline" className="mt-3 w-full" onClick={async () => { await navigator.clipboard.writeText(inviteUrl); toast({ title: "Invitation link copied" }); }}>Copy invitation link</Button>
         </div> : null}
         <form onSubmit={createInvitation} className="space-y-3">
-          <p className="text-xs leading-relaxed text-slate-500">The driver must register, confirm their email, upload a National ID image, driver's licence and profile picture, then pass MoveZW Admin verification. The fleet link and job eligibility are activated only after approval.</p>
+          <p className="text-xs leading-relaxed text-slate-500">After registration, you review the driver’s documents. Only drivers you approve are sent to MoveZW Admin for final confirmation. The driver cannot receive fleet jobs until Admin confirms.</p>
           <Button type="submit" disabled={saving || (inviteChannel === "email" && !inviteEmail.trim()) || (inviteChannel === "whatsapp" && !invitePhone.trim())} className="w-full bg-[#1e2f5e] hover:bg-[#263e78]">{saving ? "Creating invitation…" : inviteChannel === "email" ? "Send invitation email" : inviteChannel === "whatsapp" ? "Create WhatsApp invitation" : "Create and copy link"}</Button>
         </form>
       </section>
