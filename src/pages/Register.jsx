@@ -57,6 +57,31 @@ export default function Register() {
     let active = true;
     supabase.auth.getUser().then(async ({ data }) => {
       if (!active || !data?.user) return;
+
+      // A fleet invitation belongs to the person named by the fleet manager,
+      // not whichever account happens to be signed in on this device. Start
+      // every invitation in a clean, signed-out registration state by default.
+      // The invitation token remains in component state, so it survives this
+      // local sign-out and is attached to the new driver's verified account.
+      if (fleetInviteToken) {
+        setLoading(true);
+        const { error: signOutError } = await supabase.auth.signOut();
+        if (!active) return;
+        setLoading(false);
+        if (signOutError) {
+          setError(getErrorMessage(signOutError));
+          return;
+        }
+        setIsAddingMembership(false);
+        setIsAnonymousAccount(false);
+        setFullName("");
+        setPhone("");
+        setEmail("");
+        setPassword("");
+        setConfirmPassword("");
+        return;
+      }
+
       setIsAddingMembership(true);
       setIsAnonymousAccount(Boolean(data.user.is_anonymous));
       const { data: profile } = await supabase
@@ -413,6 +438,18 @@ export default function Register() {
       {localPreview && <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Local preview only. Account creation is disabled; no data will be saved.</div>}
 
       <form onSubmit={handleSubmit} className="space-y-4">
+        {fleetInviteToken && (
+          <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 text-sm">
+            <p className="font-medium">Already have a MoveZW account?</p>
+            <p className="mt-1 text-muted-foreground">Sign in to your own account to accept this invitation. Your existing account will be used; no duplicate login will be created.</p>
+            <Link
+              to={"/login?role=driver&fleet_invite=" + encodeURIComponent(fleetInviteToken)}
+              className="mt-2 inline-block font-semibold text-primary hover:underline"
+            >
+              Sign in with my existing account
+            </Link>
+          </div>
+        )}
         <div className="space-y-2">
           <Label htmlFor="name">Full name</Label>
           <Input id="name" placeholder="Tendai Moyo" value={fullName} onChange={(e) => setFullName(e.target.value)} className="h-12" required />

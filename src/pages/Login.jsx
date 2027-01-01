@@ -17,6 +17,8 @@ export default function Login() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const emailConfirmed = searchParams.get("confirmed") === "1";
+  const fleetInviteToken = searchParams.get("fleet_invite")?.trim() || "";
+  const [inviteTermsAccepted, setInviteTermsAccepted] = useState(false);
   const [accountType, setAccountType] = useState(() => {
     const requestedRole = searchParams.get("role");
     if (isLoginRole(requestedRole)) {
@@ -77,7 +79,72 @@ export default function Login() {
         setLoading(false);
         return;
       }
+
       const isAdministrator = signedInProfile.role === "admin";
+
+      // An invitation link can be opened using an existing MoveZW login.
+      // Only the account that successfully signs in here can receive the
+      // Driver membership; validate the one-time token before changing it.
+      if (!isAdministrator && fleetInviteToken && accountType === "driver") {
+        if (!inviteTermsAccepted) {
+          await supabase.auth.signOut();
+          setError("Please accept the Terms of Service before accepting this fleet invitation.");
+          setLoading(false);
+          return;
+        }
+
+        const { data: existingProfile, error: existingProfileError } = await supabase
+          .from("profiles")
+          .select("full_name, phone")
+          .eq("id", authData.user.id)
+          .maybeSingle();
+        if (existingProfileError || !existingProfile) {
+          await supabase.auth.signOut();
+          setError("We could not load your existing MoveZW profile. Please try again.");
+          setLoading(false);
+          return;
+        }
+
+        const invitePhone = existingProfile.phone || phone.trim();
+        const { error: inviteValidationError } = await supabase.rpc("validate_fleet_driver_invitation", {
+          p_token: fleetInviteToken,
+          p_phone: invitePhone,
+        });
+        if (inviteValidationError) {
+          await supabase.auth.signOut();
+          setError(getErrorMessage(inviteValidationError));
+          setLoading(false);
+          return;
+        }
+
+        const { error: addDriverError } = await supabase.rpc("register_my_account_role", {
+          p_role: "driver",
+          p_phone: invitePhone,
+          p_full_name: existingProfile.full_name || authData.user.user_metadata?.full_name || "",
+          p_terms_accepted: true,
+        });
+        if (addDriverError) {
+          await supabase.auth.signOut();
+          setError(getErrorMessage(addDriverError));
+          setLoading(false);
+          return;
+        }
+
+        const { error: acceptInviteError } = await supabase.rpc("accept_fleet_driver_invitation", {
+          p_token: fleetInviteToken,
+        });
+        if (acceptInviteError) {
+          await supabase.auth.signOut();
+          setError(getErrorMessage(acceptInviteError));
+          setLoading(false);
+          return;
+        }
+
+        localStorage.setItem(LOGIN_ROLE_STORAGE_KEY, "driver");
+        navigate("/driver/onboarding");
+        return;
+      }
+
       const addingRoleAfterEmailVerification = !isAdministrator
         && searchParams.get("add") === "1"
         && ["driver", "fleet_owner"].includes(accountType);
@@ -306,6 +373,36 @@ export default function Login() {
         </form>
       ) : (
         <form onSubmit={handleDriverSubmit} className="space-y-4">
+          {fleetInviteToken && (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="invite-phone">Phone number on the fleet invitation</Label>
+                <Input
+                  id="invite-phone"
+                  type="tel"
+                  autoComplete="tel"
+                  placeholder="0780 000 000"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className="h-12"
+                />
+                <p className="text-xs text-muted-foreground">If your MoveZW profile already has a phone number, that saved number is checked. Otherwise enter the number supplied to your fleet manager.</p>
+              </div>
+              <label className="flex items-start gap-2.5 text-sm cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={inviteTermsAccepted}
+                  onChange={(e) => setInviteTermsAccepted(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-border accent-primary"
+                />
+                <span className="text-muted-foreground">
+                  I agree to MoveZW's{" "}
+                  <Link to="/terms" target="_blank" className="font-medium text-primary hover:underline">Terms of Service</Link>
+                </span>
+              </label>
+            </>
+          )}
+
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>
             <div className="relative">
