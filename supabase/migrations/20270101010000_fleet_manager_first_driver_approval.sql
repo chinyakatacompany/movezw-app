@@ -1,8 +1,8 @@
 begin;
 
 -- Fleet drivers pass through two independent decisions:
--- 1) their own fleet manager reviews and approves the application;
--- 2) MoveZW Admin performs the final identity/document confirmation.
+-- 1) their own fleet manager reviews and activates the fleet membership;
+-- 2) MoveZW Admin independently reviews and can approve or unapprove the driver.
 alter table public.driver_profiles
   add column if not exists fleet_manager_approval_status text,
   add column if not exists fleet_manager_reviewed_by uuid references auth.users(id) on delete set null,
@@ -145,7 +145,7 @@ end;
 $function$;
 
 -- A fleet manager can decide only on a driver invited into their own active
--- fleet. The manager's decision never activates the driver or grants jobs.
+-- fleet. Approval activates the roster membership immediately.
 create or replace function public.fleet_manager_review_driver(
   p_roster_id uuid,
   p_approve boolean,
@@ -222,13 +222,32 @@ begin
     raise exception 'The driver review has already been completed. Refresh the driver list.' using errcode = '40001';
   end if;
 
+  -- Fleet-manager approval activates the fleet membership immediately.
+  -- MoveZW Admin reviews the documents independently and can later reject
+  -- (unapprove) or approve the driver without delaying initial activation.
+  if p_approve then
+    update public.fleet_driver_roster
+       set linked_user_id = v_user_id,
+           full_name = coalesce(nullif(trim((select d.full_name from public.driver_profiles d where d.id = v_profile_id)), ''), full_name),
+           phone = coalesce(nullif(trim((select d.phone from public.driver_profiles d where d.id = v_profile_id)), ''), phone),
+           status = 'active',
+           updated_at = now()
+     where id = p_roster_id
+       and owner_id = v_uid
+       and status = 'invited'
+       and linked_user_id is null;
+    if not found then
+      raise exception 'The fleet driver could not be activated. Refresh the roster and try again.' using errcode = '40001';
+    end if;
+  end if;
+
   insert into public.notifications(user_id, type, title, message, link)
   values (
     v_user_id,
     'verification',
     case when p_approve then 'Your fleet manager approved your application' else 'Your fleet manager declined your application' end,
     case when p_approve
-      then 'Your documents have been sent to MoveZW Admin for final confirmation. You cannot receive fleet jobs until Admin approves.'
+      then 'Your fleet driver account is now active. MoveZW Admin may review your documents and can approve or pause your driver approval if needed.'
       else coalesce(nullif(trim(p_review_note), ''), 'Contact your fleet manager for details about the decision.')
     end,
     '/driver'
@@ -237,7 +256,7 @@ begin
   return jsonb_build_object(
     'ok', true,
     'fleet_manager_approval_status', case when p_approve then 'approved' else 'rejected' end,
-    'next_step', case when p_approve then 'awaiting_admin_confirmation' else 'rejected_by_fleet' end
+    'next_step', case when p_approve then 'active_awaiting_admin_review' else 'rejected_by_fleet' end
   );
 end;
 $function$;
@@ -245,8 +264,8 @@ $function$;
 revoke all on function public.fleet_manager_review_driver(uuid, boolean, text) from public, anon;
 grant execute on function public.fleet_manager_review_driver(uuid, boolean, text) to authenticated;
 
--- Admin is the final authority. Even an Admin approval cannot bypass the
--- fleet manager's first-stage approval for an invited fleet driver.
+-- Admin controls the independent verification review. Fleet membership is
+-- activated by the manager; an Admin rejection/unapproval blocks new jobs.
 create or replace function public.guard_driver_verification_status()
 returns trigger
 language plpgsql
@@ -375,7 +394,7 @@ begin
          case
            when r.invited_user_id is not null and dp.profile_user_id is null then 'registration_pending'
            when dp.fleet_manager_approval_status = 'rejected' then 'rejected_by_fleet'
-           when dp.fleet_manager_approval_status = 'approved' and dp.verification_status::text = 'pending' then 'awaiting_admin_approval'
+           when dp.fleet_manager_approval_status = 'approved' and dp.verification_status::text = 'pending' then 'active_awaiting_admin_review'
            when dp.fleet_manager_approval_status = 'pending' and dp.profile_user_id is not null then 'awaiting_fleet_approval'
            when dp.verification_status::text = 'rejected' then 'rejected_by_admin'
            when dp.verification_status::text = 'approved' then 'approved'
@@ -413,5 +432,134 @@ $function$;
 
 revoke all on function public.fleet_business_driver_directory_v3(uuid) from public, anon;
 grant execute on function public.fleet_business_driver_directory_v3(uuid) to authenticated;
+
+
+-- Fleet-manager-approved drivers may work while their Admin review is pending.
+-- Admin rejection/unapproval blocks them; ordinary drivers still require Admin approval.
+create or replace function public.fleet_eligible_drivers()
+returns table(
+  roster_id uuid,
+  profile_id uuid,
+  user_id uuid,
+  full_name text,
+  phone text,
+  vehicle_type text,
+  rating_avg numeric,
+  completed_jobs integer,
+  availability_status text
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $function$
+declare v_business_id uuid;
+begin
+  select b.id into v_business_id
+    from public.businesses b
+   where b.owner_id = auth.uid() and b.status::text = 'active'
+   order by b.created_at desc limit 1;
+  if v_business_id is null then
+    raise exception 'An approved fleet account is required';
+  end if;
+
+  return query
+  select r.id, d.id, d.user_id, d.full_name, d.phone, d.vehicle_type::text,
+         d.rating_avg, d.completed_jobs, d.availability_status::text
+    from public.fleet_driver_roster r
+    join public.driver_profiles d on d.user_id = r.linked_user_id
+    join public.profiles p on p.id = d.user_id
+   where r.business_id = v_business_id
+     and r.status = 'active'
+     and (
+       (d.fleet_manager_approval_status = 'approved' and d.verification_status::text <> 'rejected')
+       or (d.fleet_manager_approval_status is null and d.verification_status::text = 'approved')
+     )
+     and d.availability_status::text = 'online'
+     and not coalesce(p.is_suspended, false)
+     and p.deleted_at is null;
+end;
+$function$;
+
+create or replace function public.create_fleet_assignment(
+  p_request_id uuid,
+  p_roster_id uuid,
+  p_price numeric,
+  p_eta_minutes integer default null
+)
+returns public.offers
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_business public.businesses;
+  v_roster public.fleet_driver_roster;
+  v_driver public.driver_profiles;
+  v_request public.transport_requests;
+  v_offer public.offers;
+begin
+  if auth.uid() is null then raise exception 'Sign in to assign a fleet driver'; end if;
+  if p_price is null or p_price <= 0 then raise exception 'Enter a valid price'; end if;
+
+  select * into v_business
+    from public.businesses
+   where owner_id = auth.uid() and status::text = 'active'
+   order by created_at desc limit 1;
+  if v_business.id is null then raise exception 'An approved fleet account is required'; end if;
+
+  select * into v_roster
+    from public.fleet_driver_roster
+   where id = p_roster_id and business_id = v_business.id and status = 'active';
+  if v_roster.id is null or v_roster.linked_user_id is null then
+    raise exception 'Choose a linked fleet driver';
+  end if;
+
+  select * into v_driver
+    from public.driver_profiles
+   where user_id = v_roster.linked_user_id
+     and (
+       (fleet_manager_approval_status = 'approved' and verification_status::text <> 'rejected')
+       or (fleet_manager_approval_status is null and verification_status::text = 'approved')
+     )
+     and availability_status::text = 'online'
+   order by created_at desc limit 1;
+  if v_driver.id is null then raise exception 'The selected driver must be approved and online'; end if;
+
+  select * into v_request
+    from public.transport_requests
+   where id = p_request_id and status::text = 'open'
+   for update;
+  if v_request.id is null then raise exception 'This job is no longer open'; end if;
+
+  insert into public.offers(
+    request_id, customer_id, driver_id, driver_profile_id, driver_name, driver_photo_url,
+    verified, vehicle_type, vehicle_name, license_plate, driver_rating, completed_jobs,
+    eta_minutes, price, note, status, last_countered_by, is_fleet_assignment,
+    fleet_business_id, fleet_business_name
+  )
+  values(
+    v_request.id, v_request.customer_id, v_driver.user_id, v_driver.id, v_driver.full_name,
+    coalesce(v_driver.profile_picture_url, ''), true, v_driver.vehicle_type, v_driver.vehicle_name,
+    v_driver.license_plate, coalesce(v_driver.rating_avg, 0), coalesce(v_driver.completed_jobs, 0),
+    p_eta_minutes, round(p_price, 2), 'Fleet assignment proposed by ' || v_business.company_name,
+    'pending', v_driver.user_id, true, v_business.id, v_business.company_name
+  )
+  returning * into v_offer;
+
+  insert into public.notifications(user_id, type, title, message, link)
+  values(
+    v_request.customer_id, 'new_offer', 'Fleet assignment proposed',
+    v_business.company_name || ' proposed a fleet driver for your transport request.',
+    '/customer/request/' || v_request.id
+  );
+  return v_offer;
+end;
+$function$;
+
+revoke all on function public.fleet_eligible_drivers() from public, anon;
+grant execute on function public.fleet_eligible_drivers() to authenticated;
+revoke all on function public.create_fleet_assignment(uuid, uuid, numeric, integer) from public, anon;
+grant execute on function public.create_fleet_assignment(uuid, uuid, numeric, integer) to authenticated;
 
 commit;
