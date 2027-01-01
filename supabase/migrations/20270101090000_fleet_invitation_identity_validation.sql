@@ -187,3 +187,69 @@ $function$;
 
 REVOKE ALL ON FUNCTION public.accept_fleet_driver_invitation(text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.accept_fleet_driver_invitation(text) TO authenticated;
+
+-- Enforce driver document and profile requirements at the database boundary.
+-- The browser form is helpful UX, but direct API requests must not be able to
+-- create incomplete driver applications.
+CREATE OR REPLACE FUNCTION public.enforce_driver_profile_submission_requirements()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+  v_is_fleet_invited_driver boolean := false;
+BEGIN
+  -- Trusted server-side operations and administrators retain their existing
+  -- review/repair workflows. Authenticated drivers cannot bypass validation.
+  IF auth.uid() IS NULL OR public.is_admin() THEN
+    RETURN NEW;
+  END IF;
+
+  IF nullif(trim(coalesce(NEW.full_name, '')), '') IS NULL
+     OR nullif(trim(coalesce(NEW.phone, '')), '') IS NULL
+     OR nullif(trim(coalesce(NEW.national_id_url, '')), '') IS NULL
+     OR nullif(trim(coalesce(NEW.driver_licence_url, '')), '') IS NULL
+     OR nullif(trim(coalesce(NEW.profile_picture_url, '')), '') IS NULL THEN
+    RAISE EXCEPTION 'Complete your full name, phone number, National ID, driver''s licence and profile photo before submitting.'
+      USING errcode = '23514';
+  END IF;
+
+  SELECT EXISTS (
+    SELECT 1
+      FROM public.fleet_driver_roster r
+     WHERE (r.invited_user_id = NEW.user_id OR r.linked_user_id = NEW.user_id)
+       AND r.status IN ('invited', 'active')
+  )
+  INTO v_is_fleet_invited_driver;
+
+  IF v_is_fleet_invited_driver THEN
+    IF nullif(trim(coalesce(NEW.license_class, '')), '') IS NULL THEN
+      RAISE EXCEPTION 'Enter the licence class shown on your driver''s licence before submitting.'
+        USING errcode = '23514';
+    END IF;
+  ELSE
+    IF nullif(trim(coalesce(NEW.vehicle_registration_url, '')), '') IS NULL
+       OR nullif(trim(coalesce(NEW.vehicle_name, '')), '') IS NULL
+       OR nullif(trim(coalesce(NEW.license_plate, '')), '') IS NULL
+       OR NEW.vehicle_type IS NULL
+       OR NEW.capacity_tonnes IS NULL
+       OR NEW.capacity_tonnes <= 0 THEN
+      RAISE EXCEPTION 'Complete your vehicle details and upload the vehicle registration document before submitting.'
+        USING errcode = '23514';
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS enforce_driver_profile_submission_requirements
+  ON public.driver_profiles;
+
+CREATE TRIGGER enforce_driver_profile_submission_requirements
+BEFORE INSERT OR UPDATE ON public.driver_profiles
+FOR EACH ROW
+EXECUTE FUNCTION public.enforce_driver_profile_submission_requirements();
+
+REVOKE ALL ON FUNCTION public.enforce_driver_profile_submission_requirements() FROM PUBLIC, anon;
