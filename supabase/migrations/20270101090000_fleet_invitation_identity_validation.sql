@@ -215,13 +215,12 @@ BEGIN
       USING errcode = '23514';
   END IF;
 
-  SELECT EXISTS (
+  v_is_fleet_invited_driver := NEW.business_id IS NOT NULL OR EXISTS (
     SELECT 1
       FROM public.fleet_driver_roster r
      WHERE (r.invited_user_id = NEW.user_id OR r.linked_user_id = NEW.user_id)
        AND r.status IN ('invited', 'active')
-  )
-  INTO v_is_fleet_invited_driver;
+  );
 
   IF v_is_fleet_invited_driver THEN
     IF nullif(trim(coalesce(NEW.license_class, '')), '') IS NULL THEN
@@ -248,7 +247,10 @@ DROP TRIGGER IF EXISTS enforce_driver_profile_submission_requirements
   ON public.driver_profiles;
 
 CREATE TRIGGER enforce_driver_profile_submission_requirements
-BEFORE INSERT OR UPDATE ON public.driver_profiles
+BEFORE INSERT OR UPDATE OF full_name, phone, national_id_url, driver_licence_url,
+  profile_picture_url, vehicle_registration_url, vehicle_type, vehicle_name,
+  license_plate, capacity_tonnes, license_class, verification_status
+ON public.driver_profiles
 FOR EACH ROW
 EXECUTE FUNCTION public.enforce_driver_profile_submission_requirements();
 
