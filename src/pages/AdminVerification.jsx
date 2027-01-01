@@ -24,6 +24,8 @@ export default function AdminVerification() {
   const load = () => {
     let query = supabase.from("driver_profiles").select("*").order("created_at", { ascending: false }).limit(50);
     if (filter !== "all") query = query.eq("verification_status", filter);
+    // Fleet-invited drivers only reach the Admin queue after their own fleet manager approves them.
+    query = query.or("fleet_manager_approval_status.is.null,fleet_manager_approval_status.eq.approved");
     query.then(({ data, error }) => {
       if (error) console.error("Failed to load driver profiles:", error);
       setProfiles(data || []);
@@ -36,14 +38,17 @@ export default function AdminVerification() {
   // driver waiting on documents. Diffed client-side rather than a SQL NOT
   // EXISTS since both tables are small at this app's scale.
   const loadNoProfile = async () => {
-    const [{ data: driverAccounts, error: accErr }, { data: withProfile, error: dpErr }] = await Promise.all([
+    const [{ data: driverAccounts, error: accErr }, { data: withProfile, error: dpErr }, { data: fleetInvites, error: inviteErr }] = await Promise.all([
       supabase.rpc("admin_user_directory"),
       supabase.from("driver_profiles").select("user_id"),
+      supabase.from("fleet_driver_roster").select("invited_user_id").not("invited_user_id", "is", null),
     ]);
     if (accErr) console.error("Failed to load driver accounts:", accErr);
     if (dpErr) console.error("Failed to load driver profiles:", dpErr);
+    if (inviteErr) console.error("Failed to load fleet driver invitations:", inviteErr);
     const withProfileIds = new Set((withProfile || []).map((p) => p.user_id));
-    setNoProfileDrivers((driverAccounts || []).filter((d) => d.role === "driver" && !withProfileIds.has(d.id)));
+    const fleetInviteIds = new Set((fleetInvites || []).map((r) => r.invited_user_id).filter(Boolean));
+    setNoProfileDrivers((driverAccounts || []).filter((d) => d.role === "driver" && !withProfileIds.has(d.id) && !fleetInviteIds.has(d.id)));
   };
 
   useEffect(() => { load();   }, [filter]);
@@ -53,8 +58,10 @@ export default function AdminVerification() {
     return () => clearInterval(timer);
   }, []);
 
-  const documentFields = ["national_id_url", "driver_licence_url", "vehicle_registration_url"];
-  const documentsPresent = (profile) => documentFields.every((field) => Boolean(profile?.[field]));
+  const documentFieldsFor = (profile) => profile?.fleet_manager_approval_status
+    ? ["national_id_url", "driver_licence_url", "profile_picture_url"]
+    : ["national_id_url", "driver_licence_url", "vehicle_registration_url"];
+  const documentsPresent = (profile) => documentFieldsFor(profile).every((field) => Boolean(profile?.[field]));
   const closeReview = () => { setSelected(null); setNote(""); setReviewed(false); };
   const reviewAgain = async (profile) => {
     setActing(profile.id);
@@ -80,12 +87,13 @@ export default function AdminVerification() {
     try {
       let update = supabase.from("driver_profiles").update({
         verification_status: decision,
+        admin_unapproved_at: decision === "approved" ? null : profile.admin_unapproved_at,
         verification_note: (reapproving ? note.trim() : "") || (decision === "approved"
           ? reapproving ? "Documents reviewed again and approved." : "Documents verified."
           : "Please re-upload clear documents."),
       }).eq("id", profile.id).eq("verification_status", profile.verification_status);
       // Approve only the document versions the admin actually reviewed.
-      if (reapproving) documentFields.forEach((field) => { update = update.eq(field, profile[field]); });
+      if (reapproving) documentFieldsFor(profile).forEach((field) => { update = update.eq(field, profile[field]); });
       const { data, error } = await update.select("id,verification_status").maybeSingle();
       if (error) throw error;
       if (!data) throw new Error("Driver status or documents changed. Reopen the review before approving.");
@@ -124,7 +132,7 @@ export default function AdminVerification() {
   return (
     <div className="p-4 sm:p-6 max-w-5xl mx-auto">
       <h1 className="text-2xl font-bold tracking-tight mb-1">Driver verification</h1>
-      <p className="text-sm text-muted-foreground mb-5">Review submitted documents and approve drivers.</p>
+      <p className="text-sm text-muted-foreground mb-5">Review fleet-approved drivers' documents. Fleet managers activate their drivers; MoveZW Admin can independently approve or unapprove them.</p>
 
       {noProfileDrivers && noProfileDrivers.length > 0 && (
         <div className="mb-6 bg-amber-50 border border-amber-200 rounded-2xl p-4">
@@ -191,6 +199,7 @@ export default function AdminVerification() {
                       p.verification_status === "rejected" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700"
                     )}>{p.verification_status}</span>
                   </div>
+                  {p.fleet_manager_approval_status === "approved" && p.verification_status === "pending" && <p className="mt-1 text-xs font-semibold text-blue-700">Fleet manager approved · Awaiting final MoveZW confirmation</p>}
                   <p className="text-xs text-muted-foreground">
                     {[p.vehicle_name, p.vehicle_type].filter(Boolean).join(" ")}{p.license_plate ? ` (${p.license_plate})` : ""} · {p.location_area || "Zimbabwe"} · {p.phone}
                   </p>
@@ -201,9 +210,11 @@ export default function AdminVerification() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 mt-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
                 {p.national_id_url && <DocLink label="National ID" url={p.national_id_url} />}
                 {p.driver_licence_url && <DocLink label="Licence" url={p.driver_licence_url} />}
+                {p.defensive_driving_licence_url && <DocLink label="Defensive licence" url={p.defensive_driving_licence_url} />}
+                {p.profile_picture_url && <DocLink label="Profile photo" url={p.profile_picture_url} />}
                 {p.vehicle_registration_url && <DocLink label="Registration" url={p.vehicle_registration_url} />}
               </div>
 
@@ -262,11 +273,11 @@ export default function AdminVerification() {
             {selected?.driver_licence_url && <DocLink label="Licence" url={selected.driver_licence_url} />}
             {selected?.vehicle_registration_url && <DocLink label="Registration" url={selected.vehicle_registration_url} />}
           </div>
-          {!documentsPresent(selected) && <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">All three documents are required before reapproval. <Link className="font-semibold underline" to={`/admin/verification/${selected?.user_id}/onboard`}>Upload or replace documents</Link></div>}
+          {!documentsPresent(selected) && <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">The required identity documents are needed before reapproval. <Link className="font-semibold underline" to={`/admin/verification/${selected?.user_id}/onboard`}>Upload or replace documents</Link></div>}
           <label className="space-y-2 text-sm font-medium">Review note (optional)
             <textarea className="block min-h-20 w-full rounded-xl border bg-background p-3 font-normal" maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} disabled={Boolean(acting)} placeholder="Summarize the document review" />
           </label>
-          <label className="flex items-start gap-3 text-sm"><input type="checkbox" className="mt-1" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} disabled={Boolean(acting) || !documentsPresent(selected)} />I have reviewed the current ID, driving licence and vehicle registration and confirm they are acceptable.</label>
+          <label className="flex items-start gap-3 text-sm"><input type="checkbox" className="mt-1" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} disabled={Boolean(acting) || !documentsPresent(selected)} />I have reviewed the submitted identity and driving documents and confirm they are acceptable.</label>
           <button type="button" className="rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50" disabled={Boolean(acting) || !reviewed || !documentsPresent(selected)} onClick={() => selected && void decide(selected, "approved")}>
             {acting === selected?.id ? "Reapproving…" : "Reapprove driver"}
           </button>
@@ -279,7 +290,7 @@ export default function AdminVerification() {
         onClose={() => setUnapproveTarget(null)}
         onConfirm={() => unapproveTarget && unapprove(unapproveTarget)}
         title={`Unapprove ${unapproveTarget?.full_name || "this driver"}?`}
-        description="The driver will immediately stop qualifying for new jobs and return to pending verification. Existing accepted deliveries will not be cancelled."
+        description="The driver will immediately stop qualifying for new jobs. The fleet membership remains with the manager, but the driver cannot receive new fleet jobs until Admin approves again. Existing accepted deliveries will not be cancelled."
         confirmText="Unapprove driver"
         destructive
       />

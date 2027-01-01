@@ -131,9 +131,10 @@ Deno.serve(async (req) => {
           .single();
         if (driverError || !driver) return json({ error: "Driver profile not found." }, 404);
         if (driver.verification_status !== "approved") return json({ error: "This driver is not currently approved." }, 400);
-        const reason = "Approval removed by administrator. Documents require another review.";
+        const reason = "Approval removed by administrator. The driver is paused until the administrator reviews and approves the account again.";
         const { error } = await db.from("driver_profiles").update({
           verification_status: "pending",
+          admin_unapproved_at: new Date().toISOString(),
           verification_note: reason,
         }).eq("id", targetId);
         if (error) throw error;
@@ -142,7 +143,7 @@ Deno.serve(async (req) => {
             user_id: driver.user_id,
             type: "verification",
             title: "Driver approval paused",
-            message: "Your driver approval has been returned for review. You cannot accept new jobs until approved again.",
+            message: "Your driver approval has been removed by MoveZW Admin. You cannot receive new jobs until Admin reviews and approves your account again.",
             link: "/driver",
           }),
           audit("driver_unapproved", "driver_profile", targetId, `Admin returned driver ${driver.full_name || driver.user_id} to pending verification.`),

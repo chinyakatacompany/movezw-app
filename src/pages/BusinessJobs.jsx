@@ -125,7 +125,7 @@ export default function BusinessJobs() {
 
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   return <div className="space-y-5 p-4 sm:p-6">
-    <PageHeader title="Available Jobs" subtitle="Choose a customer job, review the route and budget, then expand it to prepare your fleet offer." icon={Package}
+    <PageHeader title="Available Jobs" subtitle="Open customer transport requests" icon={Package}
       actions={<div className="flex flex-wrap gap-2">
         <Button type="button" variant={ringtoneEnabled ? "default" : "outline"} onClick={() => {
           const next = !ringtoneEnabled;

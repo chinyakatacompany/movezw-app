@@ -104,7 +104,7 @@ Deno.serve(async (req) => {
 
     const inviteUrl = `${SITE_URL}/register?role=driver&fleet_invite=${encodeURIComponent(token)}`;
     if (channel === "link") {
-      return json({ ok: true, invite_url: inviteUrl, expires_at: expiresAt, message: "Fleet-specific registration link created. The driver must complete registration and documents, confirm email, and pass MoveZW admin approval before being linked to this fleet." });
+      return json({ ok: true, invite_url: inviteUrl, expires_at: expiresAt, message: "Fleet-specific registration link created. The driver must complete registration and documents, then receive approval from the fleet manager. MoveZW Admin may independently review and unapprove the driver if necessary." });
     }
 
     const resendKey = Deno.env.get("RESEND_API_KEY");
@@ -133,7 +133,7 @@ Deno.serve(async (req) => {
       <p>You have been invited to register as a driver for a MoveZW fleet.</p>
       <p>Open the secure link below to create or access your Driver account, submit your National ID, driver's licence and profile photograph, and confirm your email.</p>
       <p><a href="${deliveryUrl}" style="display:inline-block;padding:12px 20px;background:#2363d8;color:#fff;text-decoration:none;border-radius:8px">Register as a fleet driver</a></p>
-      <p>Your fleet membership and job eligibility begin only after MoveZW Admin approves your driver application.</p>
+      <p>Your fleet manager reviews your application first. Once approved, your fleet membership becomes active. MoveZW Admin may independently review and unapprove your driver approval if necessary.</p>
       <p>This invitation expires in seven days. If you were not expecting it, ignore this email.</p><p>MoveZW · Chinyakata Company</p></div>`;
     const mailResponse = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -149,7 +149,7 @@ Deno.serve(async (req) => {
       await admin.from("fleet_driver_roster").delete().eq("id", rosterIdToUse);
       return json({ error: "The email provider rejected the invitation. Check the configured sender domain and try again." }, 502);
     }
-    return json({ ok: true, email_sent: true, expires_at: expiresAt, message: `Driver registration invitation sent to ${email}. The fleet link activates only after admin approval.` });
+    return json({ ok: true, email_sent: true, expires_at: expiresAt, message: `Driver registration invitation sent to ${email}. The fleet link activates after fleet manager approval. MoveZW Admin may independently review and unapprove the driver if necessary.` });
   } catch (error) {
     console.error("Fleet driver invitation error:", error);
     return json({ error: error instanceof Error ? error.message : "Unexpected invitation error." }, 500);
