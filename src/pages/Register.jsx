@@ -57,6 +57,31 @@ export default function Register() {
     let active = true;
     supabase.auth.getUser().then(async ({ data }) => {
       if (!active || !data?.user) return;
+
+      // A fleet invitation belongs to the person named by the fleet manager,
+      // not whichever account happens to be signed in on this device. Start
+      // every invitation in a clean, signed-out registration state by default.
+      // The invitation token remains in component state, so it survives this
+      // local sign-out and is attached to the new driver's verified account.
+      if (fleetInviteToken) {
+        setLoading(true);
+        const { error: signOutError } = await supabase.auth.signOut();
+        if (!active) return;
+        setLoading(false);
+        if (signOutError) {
+          setError(getErrorMessage(signOutError));
+          return;
+        }
+        setIsAddingMembership(false);
+        setIsAnonymousAccount(false);
+        setFullName("");
+        setPhone("");
+        setEmail("");
+        setPassword("");
+        setConfirmPassword("");
+        return;
+      }
+
       setIsAddingMembership(true);
       setIsAnonymousAccount(Boolean(data.user.is_anonymous));
       const { data: profile } = await supabase
