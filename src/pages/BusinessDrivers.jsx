@@ -270,7 +270,7 @@ export default function BusinessDrivers() {
           <Button type="button" variant="outline" className="mt-3 w-full" onClick={async () => { await navigator.clipboard.writeText(inviteUrl); toast({ title: "Invitation link copied" }); }}>Copy invitation link</Button>
         </div> : null}
         <form onSubmit={createInvitation} className="space-y-3">
-          <p className="text-xs leading-relaxed text-slate-500">After registration, you review the driver’s documents. Drivers you approve become active in your fleet immediately. MoveZW Admin can review their documents and approve or unapprove them. The driver cannot receive fleet jobs until Admin confirms.</p>
+          <p className="text-xs leading-relaxed text-slate-500">After registration, you review the driver’s documents. Drivers you approve become active in your fleet immediately. MoveZW Admin can review their documents and approve or unapprove them. The driver can receive fleet jobs when online after your approval, unless Admin later unapproves the driver.</p>
           <Button type="submit" disabled={saving || (inviteChannel === "email" && !inviteEmail.trim()) || (inviteChannel === "whatsapp" && !invitePhone.trim())} className="w-full bg-[#1e2f5e] hover:bg-[#263e78]">{saving ? "Creating invitation…" : inviteChannel === "email" ? "Send invitation email" : inviteChannel === "whatsapp" ? "Create WhatsApp invitation" : "Create and copy link"}</Button>
         </form>
       </section>
